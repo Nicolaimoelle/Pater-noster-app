@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { SEGMENTS, type SegmentId } from '../data/segments';
 import { getPrayer } from '../data/prayers';
+import { hasRecording } from '../data/recordings';
 import { flagEmoji, type NationContent } from '../data/nations';
 import { ordinal } from '../lib/counts';
 import { useSpeech } from '../lib/speech';
@@ -54,15 +55,18 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
   useEffect(() => speech.stop, [prayer.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const listening = speech.active !== null;
-  const canListen = speech.supported && (!speech.voicesLoaded || speech.hasVoice(prayer.lang));
+  const recorded = hasRecording(prayer.id);
+  const hasBrowserVoice = speech.supported && (!speech.voicesLoaded || speech.hasVoice(prayer.lang));
+  const canListen = recorded || hasBrowserVoice;
 
   const toggleListen = () => {
     if (listening) return speech.stop();
     setOpen(null);
-    speech.speak(
-      lines.map((l) => l.text),
-      prayer.lang,
-    );
+    speech.speak({
+      prayerId: prayer.id,
+      lang: prayer.lang,
+      lines: lines.map((l) => ({ segment: l.seg.id, text: l.text })),
+    });
   };
 
   const amen = () => {
@@ -185,6 +189,9 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
           Amen — I prayed it
         </button>
       </div>
+      {listening && speech.source === 'recording' && speech.recordingReview === 'needs-review' && (
+        <p className="nation__hint">Voice recording awaits a native-speaker check.</p>
+      )}
       {!canListen && (
         <p className="nation__hint">This device has no voice for {prayer.english} yet, so Listen is not available.</p>
       )}
