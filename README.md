@@ -22,6 +22,7 @@ https://paternoster.nicolaimoelgaard.workers.dev — Cloudflare Workers static a
 - Redeploy: `bun run deploy` (builds, then `cf deploy ./dist`). It needs Cloudflare sign-in once: `npx cf auth login` on your own computer, or a `CLOUDFLARE_API_TOKEN` with "Workers Scripts: Edit" in CI.
 - Settings: `cloudflare.config.ts` (name, compatibility date, logs and traces on).
 - Headers: `public/_headers` (year-long cache for fingerprinted `/assets/*`; `/data/our-father.json` is readable by any site through `Access-Control-Allow-Origin: *`).
+- Church links: `/?church=grace-nakuru#KE` opens a nation directly with a gentle `"Praying with Grace Nakuru"` greeting.
 
 ## Voice recordings
 
@@ -30,11 +31,11 @@ Pressing **Listen** plays a prepared MP3 with synced gold line-by-line highlight
 ```bash
 bun scripts/make-recordings.mjs --dry-run                      # preview character count & cost (no key needed)
 ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --only=da  # record one language
-ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs            # record all 29 supported languages (skips existing)
+ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs            # record all 43 supported languages (skips existing)
 ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --force    # regenerate existing files
 ```
 
-Latin (`la`) is skipped automatically because ElevenLabs does not support Latin; it continues to use browser speech when available. Every generated recording starts as `review: "needs-review"` and shows a gentle note while playing until checked by a native speaker.
+Five prepared texts (`la` Latin, `ht` Haitian Creole, `ig` Igbo, `tpi` Tok Pisin, `xh` Xhosa) are skipped automatically because ElevenLabs Eleven v4 does not yet support them; they continue to use browser speech when available. Every generated recording starts as `review: "needs-review"` and shows a gentle note while playing until checked by a native speaker.
 
 ## How it is built
 

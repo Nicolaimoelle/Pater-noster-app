@@ -37,8 +37,16 @@ export interface PromptLineSpan {
   codePointEnd: number;
 }
 
-/** Prayers that ElevenLabs models do not support and must fall back to Web Speech. */
-export const ELEVENLABS_UNSUPPORTED_IDS: ReadonlySet<string> = new Set(['la']);
+/**
+ * Prayers absent from ElevenLabs Eleven v4's supported TTS language list;
+ * these skip AI voice generation and fall back honestly to browser Web Speech:
+ * - `la`  (Latin)
+ * - `ht`  (Haitian Creole)
+ * - `ig`  (Igbo)
+ * - `tpi` (Tok Pisin)
+ * - `xh`  (Xhosa — distinct click consonants unsupported in Eleven v4)
+ */
+export const ELEVENLABS_UNSUPPORTED_IDS: ReadonlySet<string> = new Set(['la', 'ht', 'ig', 'tpi', 'xh']);
 
 /**
  * Explicit BCP 47 / prayer ID → ElevenLabs `language_code` overrides verified

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseChurchGreeting, parseCountryFromHash } from './church';
 import { addPrayer, EMPTY, ordinal, parseCounts } from './counts';
 import { pickVoice } from './speech';
 
@@ -35,5 +36,23 @@ describe('pickVoice', () => {
 
   it('finds Filipino voices listed as tl', () => {
     expect(pickVoice([v('tl-PH')], 'fil-PH')?.lang).toBe('tl-PH');
+  });
+});
+
+describe('OpenChurch link parsing', () => {
+  it('extracts country codes from plain hashes and hash+query links', () => {
+    expect(parseCountryFromHash('#KE')).toBe('KE');
+    expect(parseCountryFromHash('#ke')).toBe('KE');
+    expect(parseCountryFromHash('#KE?church=grace-nakuru')).toBe('KE');
+    expect(parseCountryFromHash('#ZZ')).toBeUndefined();
+    expect(parseCountryFromHash('')).toBeUndefined();
+  });
+
+  it('formats church slugs and preserves explicit church display names safely', () => {
+    expect(parseChurchGreeting('?church=grace-nakuru', '#KE')).toBe('Grace Nakuru');
+    expect(parseChurchGreeting('', '#KE?church=st_marys_nairobi')).toBe('St Marys Nairobi');
+    expect(parseChurchGreeting('?church=Grace+Church+Nakuru', '#KE')).toBe('Grace Church Nakuru');
+    expect(parseChurchGreeting('?church=---', '#KE')).toBeUndefined();
+    expect(parseChurchGreeting('', '#KE')).toBeUndefined();
   });
 });
