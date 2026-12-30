@@ -27,6 +27,7 @@
   --land-soon: hsl(218 15% 38%);
   --land-soon-hover: hsl(218 15% 50%);
   --land-edge: hsl(222 42% 9% / 0.9);
+  --land-selected: hsl(48 100% 88%);
 
   /* Type */
   --font-display: 'Cormorant Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;

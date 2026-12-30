@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { geoCentroid, geoOrthographic, geoPath } from 'd3-geo';
+import { geoArea, geoCentroid, geoContains, geoDistance, geoOrthographic, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
-import type { Feature, FeatureCollection, Geometry } from 'geojson';
+import type { Feature, FeatureCollection, Geometry, Polygon } from 'geojson';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 
 type Props = { a2?: string };
@@ -17,6 +17,9 @@ export interface GlobeProps {
 
 const TILT_LIMIT = 55;
 const START: [number, number] = [-12, -32]; // Europe and Africa facing the viewer
+/** The idle spin waits until the page has settled, so it never competes with loading. */
+const SPIN_DELAY_MS = 5000;
+const SPIN_FRAME_MS = 33; // ~30 fps is plenty for a slow drift and saves battery
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -29,18 +32,56 @@ function loadWorld(): Promise<Nation[]> {
 }
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const clampTilt = (v: number) => Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, v));
+
+/** Centre of a nation's largest landmass, not of all its islands and territories together. */
+function mainCentroid(n: Nation): [number, number] {
+  const g = n.geometry;
+  if (g.type !== 'MultiPolygon') return geoCentroid(n);
+  let best: Polygon | null = null;
+  let bestArea = -1;
+  for (const coordinates of g.coordinates) {
+    const p: Polygon = { type: 'Polygon', coordinates };
+    const a = geoArea(p);
+    if (a > bestArea) {
+      bestArea = a;
+      best = p;
+    }
+  }
+  return best ? geoCentroid(best) : geoCentroid(n);
+}
+
+/** Canvas needs real colour strings; read them from the shared design tokens. */
+function readPalette() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string) => css.getPropertyValue(name).trim();
+  return {
+    ready: v('--land-ready'),
+    readyHover: v('--land-ready-hover'),
+    soon: v('--land-soon'),
+    soonHover: v('--land-soon-hover'),
+    prayed: v('--gold'),
+    prayedHover: v('--gold-bright'),
+    selected: v('--land-selected'),
+    edge: v('--land-edge'),
+  };
+}
 
 export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }: GlobeProps) {
   const wrap = useRef<HTMLDivElement>(null);
-  const paths = useRef<(SVGPathElement | null)[]>([]);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const beacon = useRef<HTMLDivElement>(null);
   const rot = useRef<[number, number]>([...START]);
   const idleUntil = useRef(0);
   const flight = useRef<{ from: [number, number]; to: [number, number]; start: number; dur: number } | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean; target: string | null; id: number } | null>(null);
+  const beaconAt = useRef<[number, number] | null>(null);
+  const hoverA2 = useRef<string | null>(null);
+  const visible = useRef(true);
 
   const [size, setSize] = useState(0);
   const [nations, setNations] = useState<Nation[]>([]);
-  const [hover, setHover] = useState<{ a2: string; x: number; y: number } | null>(null);
+  const [tip, setTip] = useState<{ a2: string; x: number; y: number } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -55,30 +96,102 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     if (!el) return;
     const ro = new ResizeObserver(([e]) => setSize(Math.floor(Math.min(e.contentRect.width, e.contentRect.height))));
     ro.observe(el);
-    return () => ro.disconnect();
+    const io = new IntersectionObserver(([e]) => (visible.current = e.isIntersecting));
+    io.observe(el);
+    return () => {
+      ro.disconnect();
+      io.disconnect();
+    };
   }, []);
 
-  const projection = useMemo(() => geoOrthographic().precision(0.6), []);
-  const path = useMemo(() => geoPath(projection), [projection]);
+  const projection = useMemo(() => geoOrthographic().precision(0.8), []);
   const radius = size * 0.46;
+  const palette = useMemo(() => (typeof document === 'undefined' ? null : readPalette()), []);
+
+  // Latest colour inputs, read inside draw() without re-creating it.
+  const look = useRef({ selected, prayed, isPrepared });
+  look.current = { selected, prayed, isPrepared };
 
   const draw = useCallback(() => {
-    if (!size) return;
+    const cv = canvas.current;
+    if (!cv || !size || !palette) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const px = Math.round(size * dpr);
+    if (cv.width !== px) {
+      cv.width = px;
+      cv.height = px;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
     projection.scale(radius).translate([size / 2, size / 2]).rotate(rot.current);
-    nations.forEach((n, i) => {
-      const el = paths.current[i];
-      if (el) el.setAttribute('d', path(n) ?? '');
-    });
-  }, [nations, path, projection, radius, size]);
+    const path = geoPath(projection, ctx);
+    const { selected: sel, prayed: done, isPrepared: ready } = look.current;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = palette.edge;
+    ctx.lineWidth = 0.5;
+    let selectedNation: Nation | undefined;
+    for (const n of nations) {
+      const a2 = n.properties.a2;
+      if (a2 && a2 === sel) {
+        selectedNation = n;
+        continue;
+      }
+      const hover = a2 != null && a2 === hoverA2.current;
+      ctx.fillStyle = !a2
+        ? palette.soon
+        : done[a2]
+          ? hover
+            ? palette.prayedHover
+            : palette.prayed
+          : ready(a2)
+            ? hover
+              ? palette.readyHover
+              : palette.ready
+            : hover
+              ? palette.soonHover
+              : palette.soon;
+      ctx.beginPath();
+      path(n);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (selectedNation) {
+      ctx.beginPath();
+      path(selectedNation);
+      ctx.fillStyle = palette.selected;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 246, 214, 0.95)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
 
-  useLayoutEffect(draw, [draw]);
+    const b = beacon.current;
+    const at = beaconAt.current;
+    if (b) {
+      const facing = at && geoDistance(at, [-rot.current[0], -rot.current[1]]) < Math.PI / 2 - 0.12;
+      const xy = facing ? projection(at) : null;
+      if (xy) {
+        b.style.transform = `translate(${xy[0].toFixed(1)}px, ${xy[1].toFixed(1)}px)`;
+        b.style.visibility = 'visible';
+      } else {
+        b.style.visibility = 'hidden';
+      }
+    }
+  }, [nations, palette, projection, radius, size]);
 
-  // One animation loop: gentle idle spin, and flights to a chosen nation.
+  // Redraw when the picture changes: data, size, selection or prayed nations.
+  useLayoutEffect(draw, [draw, selected, prayed]);
+
+  // One animation loop: flights to a chosen nation, and a slow idle drift.
   useEffect(() => {
     if (!nations.length || !size) return;
     let raf = 0;
     let last = performance.now();
+    let lastSpinDraw = 0;
     const still = reducedMotion();
+    const spinFrom = performance.now() + SPIN_DELAY_MS;
     const tick = (now: number) => {
       const dt = Math.min(now - last, 64);
       last = now;
@@ -89,9 +202,19 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
         rot.current = [f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k];
         if (t >= 1) flight.current = null;
         draw();
-      } else if (!still && !drag.current && !selected && now > idleUntil.current) {
+      } else if (
+        !still &&
+        !selected &&
+        !drag.current &&
+        visible.current &&
+        now > spinFrom &&
+        now > idleUntil.current
+      ) {
         rot.current = [rot.current[0] + dt * 0.006, rot.current[1]];
-        draw();
+        if (now - lastSpinDraw >= SPIN_FRAME_MS) {
+          lastSpinDraw = now;
+          draw();
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -101,16 +224,19 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
 
   // Turn the chosen nation to face the viewer.
   useEffect(() => {
-    if (!selected || !nations.length) return;
-    const n = nations.find((x) => x.properties.a2 === selected);
-    if (!n) return;
-    const [lon, lat] = geoCentroid(n);
+    const n = selected ? nations.find((x) => x.properties.a2 === selected) : undefined;
+    beaconAt.current = n ? mainCentroid(n) : null;
+    if (!n) {
+      draw();
+      return;
+    }
+    const [lon, lat] = beaconAt.current!;
     const from = rot.current;
     let toL = -lon;
     // Take the short way round.
     while (toL - from[0] > 180) toL -= 360;
     while (toL - from[0] < -180) toL += 360;
-    const to: [number, number] = [toL, Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, -lat))];
+    const to: [number, number] = [toL, clampTilt(-lat)];
     if (reducedMotion()) {
       rot.current = to;
       draw();
@@ -120,15 +246,35 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     flight.current = { from: [...from], to, start: performance.now(), dur: 650 + Math.min(dist, 180) * 4 };
   }, [selected, nations, draw]);
 
-  const nationAt = (el: EventTarget | null) =>
-    (el instanceof Element ? el.closest<SVGPathElement>('[data-a2]')?.dataset.a2 : undefined) ?? null;
+  /** Which nation is under a screen point, if any. */
+  const nationAt = (clientX: number, clientY: number): string | null => {
+    const box = canvas.current?.getBoundingClientRect();
+    if (!box || !size) return null;
+    const x = clientX - box.left;
+    const y = clientY - box.top;
+    if (Math.hypot(x - size / 2, y - size / 2) > radius) return null;
+    projection.scale(radius).translate([size / 2, size / 2]).rotate(rot.current);
+    const ll = projection.invert?.([x, y]);
+    if (!ll) return null;
+    for (const n of nations) if (n.properties.a2 && geoContains(n, ll)) return n.properties.a2;
+    return null;
+  };
 
-  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    drag.current = { x: e.clientX, y: e.clientY, moved: false, target: nationAt(e.target), id: e.pointerId };
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    delete e.currentTarget.dataset.keys;
+    drag.current = { x: e.clientX, y: e.clientY, moved: false, target: nationAt(e.clientX, e.clientY), id: e.pointerId };
     flight.current = null;
   };
 
-  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+  const setHover = (a2: string | null, x = 0, y = 0) => {
+    if (hoverA2.current !== a2) {
+      hoverA2.current = a2;
+      draw();
+    }
+    setTip(a2 ? { a2, x, y } : null);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current;
     if (d && d.id === e.pointerId) {
       const dx = e.clientX - d.x;
@@ -140,20 +286,20 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
         setHover(null);
       }
       const k = 75 / radius; // degrees per pixel, so the surface follows the finger
-      rot.current = [rot.current[0] + dx * k, Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, rot.current[1] - dy * k))];
+      rot.current = [rot.current[0] + dx * k, clampTilt(rot.current[1] - dy * k)];
       d.x = e.clientX;
       d.y = e.clientY;
       draw();
       return;
     }
     if (e.pointerType === 'mouse') {
-      const a2 = nationAt(e.target);
       const box = wrap.current?.getBoundingClientRect();
-      setHover(a2 && box ? { a2, x: e.clientX - box.left, y: e.clientY - box.top } : null);
+      const a2 = nationAt(e.clientX, e.clientY);
+      if (box) setHover(a2, e.clientX - box.left, e.clientY - box.top);
     }
   };
 
-  const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+  const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current;
     drag.current = null;
     idleUntil.current = performance.now() + 5000;
@@ -161,7 +307,7 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     if (d?.moved && e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
-  const onKeyDown = (e: React.KeyboardEvent<SVGSVGElement>) => {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
     const step = 8;
     const moves: Record<string, [number, number]> = {
       ArrowLeft: [step, 0],
@@ -172,81 +318,39 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     const m = moves[e.key];
     if (!m) return;
     e.preventDefault();
+    e.currentTarget.dataset.keys = '';
     flight.current = null;
     idleUntil.current = performance.now() + 8000;
-    rot.current = [rot.current[0] + m[0], Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, rot.current[1] + m[1]))];
+    rot.current = [rot.current[0] + m[0], clampTilt(rot.current[1] + m[1])];
     draw();
   };
 
-  const c = size / 2;
-
   return (
     <div className="globe" ref={wrap}>
-      {size > 0 && (
-        <svg
-          className="globe__svg"
-          width={size}
-          height={size}
-          viewBox={`0 0 ${size} ${size}`}
-          role="img"
-          aria-label="Globe of the nations. Drag or use the arrow keys to turn it. To choose a nation with the keyboard, use the search below."
-          tabIndex={0}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onPointerLeave={() => setHover(null)}
-          onKeyDown={onKeyDown}
-        >
-          <defs>
-            <radialGradient id="g-halo">
-              <stop offset="78%" stopColor="var(--globe-halo)" stopOpacity="0.55" />
-              <stop offset="100%" stopColor="var(--globe-halo)" stopOpacity="0" />
-            </radialGradient>
-            <radialGradient id="g-ocean" cx="38%" cy="32%" r="75%">
-              <stop offset="0%" stopColor="var(--globe-ocean-hi)" />
-              <stop offset="100%" stopColor="var(--globe-ocean-lo)" />
-            </radialGradient>
-            <radialGradient id="g-light" cx="34%" cy="28%" r="80%">
-              <stop offset="0%" stopColor="#fff" stopOpacity="0.16" />
-              <stop offset="45%" stopColor="#fff" stopOpacity="0" />
-              <stop offset="80%" stopColor="#000" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="#000" stopOpacity="0.5" />
-            </radialGradient>
-          </defs>
-          <circle cx={c} cy={c} r={radius * 1.085} fill="url(#g-halo)" />
-          <circle cx={c} cy={c} r={radius} fill="url(#g-ocean)" />
-          <g className="globe__lands">
-            {nations.map((n, i) => {
-              const a2 = n.properties.a2;
-              const cls = !a2
-                ? 'land land--none'
-                : [
-                    'land',
-                    isPrepared(a2) ? 'land--ready' : 'land--soon',
-                    prayed[a2] ? 'land--prayed' : '',
-                    a2 === selected ? 'land--selected' : '',
-                  ].join(' ');
-              return (
-                <path
-                  key={a2 ?? `x${i}`}
-                  ref={(el) => {
-                    paths.current[i] = el;
-                  }}
-                  className={cls}
-                  data-a2={a2}
-                  aria-hidden="true"
-                />
-              );
-            })}
-          </g>
-          <circle cx={c} cy={c} r={radius} fill="url(#g-light)" pointerEvents="none" />
-          <circle cx={c} cy={c} r={radius} className="globe__rim" pointerEvents="none" />
-        </svg>
-      )}
-      {hover && (
-        <div className="globe__tip" style={{ transform: `translate(${hover.x}px, ${hover.y}px)` }} aria-hidden="true">
-          {nameOf(hover.a2)}
+      <div className="globe__halo" aria-hidden="true" />
+      <div className="globe__ocean" aria-hidden="true" />
+      <canvas
+        ref={canvas}
+        className="globe__canvas"
+        style={{ width: size || '100%', height: size || '100%' }}
+        role="img"
+        aria-label="Globe of the nations. Drag or use the arrow keys to turn it. To choose a nation with the keyboard, use the search."
+        tabIndex={0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onPointerLeave={() => setHover(null)}
+        onKeyDown={onKeyDown}
+      />
+      <div className="globe__light" aria-hidden="true" />
+      <div ref={beacon} className="beacon" style={{ visibility: 'hidden' }} aria-hidden="true">
+        <span className="beacon__pulse" />
+        <span className="beacon__dot" />
+      </div>
+      {tip && (
+        <div className="globe__tip" style={{ transform: `translate(${tip.x}px, ${tip.y}px)` }} aria-hidden="true">
+          {nameOf(tip.a2)}
         </div>
       )}
     </div>

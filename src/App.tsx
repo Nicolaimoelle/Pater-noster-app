@@ -80,7 +80,7 @@ export default function App() {
           </ul>
         </section>
 
-        <section className="side" aria-label="Prayer">
+        <section className={content ? "side side--chosen" : "side"} aria-label="Prayer">
           <NationSearch onSelect={select} />
           {content ? (
             <NationPanel

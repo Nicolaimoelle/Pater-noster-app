@@ -37,9 +37,16 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
     setOpen(null);
     setThanks(null);
     speech.stop();
+    // On phones the panel sits below the globe: lift it just enough that the
+    // nation's name and first lines show, while the globe stays mostly in view.
     const h = headingRef.current;
-    if (h && h.getBoundingClientRect().top > window.innerHeight - 80) {
-      h.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+    const top = h?.getBoundingClientRect().top ?? 0;
+    const reveal = Math.min(280, window.innerHeight * 0.4);
+    if (top > window.innerHeight - reveal) {
+      window.scrollBy({
+        top: top - (window.innerHeight - reveal),
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [country.a2]);
