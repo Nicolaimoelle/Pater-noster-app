@@ -8,4 +8,7 @@
 - Prayer counts are stored only on the device (localStorage). A shared worldwide counter needs a database and is a decision for Nicolai.
 - Sound is off until the user presses Listen. Listening uses the browser's own speech voices (free, no paid service).
 
+- Before building, read `research/INDEX.md` and the relevant guides it lists. Use guides whose status is source-checked; research never changes a prayer text's review status.
+- The files in `research/` are copies from this project's own research folder. Builders should read those copies; the Drive rules below still apply.
+
 - Google Drive and personal data: builders (Claude, Grok, Gemini, OpenRouter/OpenCode) must not access Google Drive or personal data. The default is no Drive access. If a task ever needs a Drive file, use only this project's own subfolder under the "Jarvis setup" work folder (for this repo: "7.3-Paternoster app"), never the whole Drive, never private files, and never another project's folder. Do not force-push or delete the `main` branch.
