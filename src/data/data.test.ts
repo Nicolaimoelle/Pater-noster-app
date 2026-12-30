@@ -80,3 +80,37 @@ describe('nations', () => {
     expect(shared.nations).toEqual(NATION_LANGUAGES);
   });
 });
+
+describe('autopilot wave 5 job pack', () => {
+  it('targets only unlocked eligible pools and enforces NotebookLM, Studio WebP, and Suno safety gates', () => {
+    const pack = JSON.parse(readFileSync('autopilot/paternoster-wave5-jobs.json', 'utf8'));
+    const allowedPools = new Set([1, 2, 3, 5, 6, 10, 'suno', 'archive']);
+    const lockedPools = new Set([4, 7, 9]);
+
+    expect(pack.project).toBe('paternoster');
+    expect(pack.target_inbox).toBe('/workspace/playbrand-autopilot/project-inboxes/paternoster/pending/');
+    expect(Array.isArray(pack.jobs)).toBe(true);
+    expect(pack.jobs.length).toBeGreaterThanOrEqual(5);
+
+    const ids = new Set<string>();
+    for (const job of pack.jobs) {
+      expect(ids.has(job.id), job.id).toBe(false);
+      ids.add(job.id);
+      expect(allowedPools.has(job.pool), `${job.id} pool ${String(job.pool)}`).toBe(true);
+      expect(lockedPools.has(job.pool), `${job.id} locked pool ${String(job.pool)}`).toBe(false);
+
+      if (job.pool === 2) {
+        expect(job.constraints?.reuse_existing_notebook).toBe(true);
+        expect(job.constraints?.new_notebooks_allowed).toBe(0);
+      }
+      if (job.pool === 3) {
+        expect(job.constraints?.max_bytes_per_webp).toBeLessThanOrEqual(71680);
+        expect(job.constraints?.allow_embedded_text_or_watermarks).toBe(false);
+      }
+      if (job.pool === 'suno') {
+        expect(job.approval_gated).toBe(true);
+        expect(job.constraints?.default_muted).toBe(true);
+      }
+    }
+  });
+});

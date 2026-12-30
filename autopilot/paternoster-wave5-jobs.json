@@ -1,0 +1,204 @@
+{
+  "schema": "playbrand-autopilot.inbox-pack/v1",
+  "pack_id": "paternoster-wave5-global-church-launch",
+  "project": "paternoster",
+  "repo": "Nicolaimoelle/Pater-noster-app",
+  "created_at": "2026-12-30",
+  "target_inbox": "/workspace/playbrand-autopilot/project-inboxes/paternoster/pending/",
+  "live_endpoints": {
+    "app": "https://paternoster.nicolaimoelgaard.workers.dev/",
+    "shared_json": "https://paternoster.nicolaimoelgaard.workers.dev/data/our-father.json",
+    "openchurch_deeplink_template": "https://paternoster.nicolaimoelgaard.workers.dev/?church={church_slug}#{country_a2}"
+  },
+  "governance": {
+    "eligible_pools": [1, 2, 3, 5, 6, 10, "suno", "archive"],
+    "locked_pools": {
+      "4": "LOCKED — monthly AI credits reserved",
+      "7": "LOCKED — metered GCP / Gemini API strictly off (never use $GEMINI_API_KEY2 or paid APIs)",
+      "9": "PAUSED — Claude pool paused"
+    },
+    "drive_policy": "No Google Drive access by default. If ever explicitly instructed, restrict strictly to 'Jarvis setup/7.3-Paternoster app'; never touch personal files or other project folders.",
+    "quality_gates": {
+      "lighthouse_mobile_performance_min": 95,
+      "lighthouse_accessibility": 100,
+      "lighthouse_best_practices": 100,
+      "lighthouse_seo": 100,
+      "cls_max": 0.1,
+      "sound_off_by_default": true,
+      "zero_machine_translated_prayers": true,
+      "human_only_reviewed_status": true
+    }
+  },
+  "jobs": [
+    {
+      "id": "paternoster-w5-pool5-church-language-join",
+      "title": "Join Overture + Geofabrik worldwide no-website churches with our-father.json coverage & emit D1 seed shards",
+      "pool": 5,
+      "pool_label": "Colab Pro+ Flagship 51 GB",
+      "priority": "high",
+      "approval_gated": false,
+      "depends_on_external": [
+        "colab-track-a-overture-worldwide-churches",
+        "colab-track-b-geofabrik-osm-churches"
+      ],
+      "inputs": {
+        "our_father_json": "https://paternoster.nicolaimoelgaard.workers.dev/data/our-father.json",
+        "track_a_parquet": "overture_places_churches_no_website.parquet",
+        "track_b_parquet": "geofabrik_osm_christian_places_of_worship.parquet"
+      },
+      "steps": [
+        "Deduplicate Overture Track A and Geofabrik OSM Track B church pins using Haversine distance <= 60 m plus normalized name trigram similarity >= 0.72, retaining OSM denomination/service_times tags and Overture confidence/address fields.",
+        "Join every church's ISO alpha-2 country code against our-father.json (`nations` and `prayers`) to assign its primary prepared prayer language ID(s) or flag it as currently on English fallback.",
+        "Generate deterministic URL slugs (`{church-name}-{city}`) and precompute each congregation's zero-config Paternoster prayer URL (`https://paternoster.nicolaimoelgaard.workers.dev/?church={slug}#{A2}`).",
+        "Emit ranked coverage reports showing (a) prepared-language church reach per language ID and (b) top remaining English-fallback countries by church pin count to prioritize Wave 3 dual-source Bible-society verification.",
+        "Partition ready leads into idempotent Cloudflare D1 SQL / NDJSON seed shards (`<= 5,000` rows per shard) for OpenChurch preview provisioning."
+      ],
+      "deliverables": [
+        "artifacts/paternoster/coverage-by-language.json",
+        "artifacts/paternoster/fallback-gap-ranking.csv",
+        "artifacts/paternoster/d1-seeds/churches-shard-*.sql"
+      ],
+      "acceptance": [
+        "Zero paid API calls (pure DuckDB / Polars / GeoPandas in 51 GB Colab runtime).",
+        "Every emitted deep link resolves to a valid 2-letter ISO code present in our-father.json `countries`.",
+        "100% deterministic shard output on re-run."
+      ]
+    },
+    {
+      "id": "paternoster-w5-pool5-audio-qc-alignment",
+      "title": "Broadcast loudness (-16 LUFS), silence-trim, and forced-alignment drift QC for public/audio/*.mp3",
+      "pool": 5,
+      "pool_label": "Colab Pro+ Flagship 51 GB",
+      "priority": "high",
+      "approval_gated": false,
+      "inputs": {
+        "our_father_json": "https://paternoster.nicolaimoelgaard.workers.dev/data/our-father.json",
+        "audio_dir": "public/audio/"
+      },
+      "steps": [
+        "Measure integrated loudness, loudness range (LRA), and true peak across every generated `public/audio/<id>.mp3` with `ffmpeg` `ebur128`; normalize out-of-spec files to `-16.0 LUFS` (`±0.5 LU`, true peak `<= -1.5 dBTP`) while preserving exact duration or rescaling `public/audio/<id>.json` timestamps proportionally.",
+        "Verify leading silence (`80–250 ms`) and trailing decay (`250–600 ms`) so pressing Listen feels immediate without clipping the first consonant or cutting off 'Amen.' reverb.",
+        "Cross-check `public/audio/<id>.json` character-derived `{ segment, start, end }` timings against multilingual forced alignment (MMS / WhisperX on Colab GPU) and flag any segment whose boundary drifts `> 180 ms` from acoustic speech onset.",
+        "Keep every recording's `review` field strictly at `'needs-review'` (only Nicolai or a trusted native speaker may mark `'reviewed'`)."
+      ],
+      "deliverables": [
+        "artifacts/paternoster/audio-qc-report.json",
+        "artifacts/paternoster/normalized-audio/"
+      ],
+      "acceptance": [
+        "All normalized MP3s measure `-16.0 ± 1.0 LUFS` and `<= -1.5 dBTP`.",
+        "Every `<id>.json` passes monotonic non-overlapping segment checks (`0 <= start < end`) and matches canonical `SEGMENTS` IDs.",
+        "Zero automatic promotions from `'needs-review'` to `'reviewed'`."
+      ]
+    },
+    {
+      "id": "paternoster-w5-pool2-liturgical-review-packets",
+      "title": "Native-speaker & denominational liturgical review packets in existing Paternoster NotebookLM notebook",
+      "pool": 2,
+      "pool_label": "NotebookLM Ultra",
+      "priority": "medium",
+      "approval_gated": false,
+      "constraints": {
+        "reuse_existing_notebook": true,
+        "new_notebooks_allowed": 0
+      },
+      "inputs": {
+        "our_father_json": "https://paternoster.nicolaimoelgaard.workers.dev/data/our-father.json",
+        "source_comments": "src/data/prayers.ts"
+      },
+      "steps": [
+        "Reuse the existing Paternoster NotebookLM Ultra notebook (create 0 new notebooks) and refresh its source doc with the latest `our-father.json` and `src/data/prayers.ts` provenance notes.",
+        "For each `needs-review` prayer text, compile a 1-page plain-language verification card for a native pastor or lay reviewer: line-by-line local text paired with the canonical plain-English segment meaning, cited Bible-society/catechism edition, and known Catholic vs Protestant/Orthodox liturgical differences (such as doxology usage or orthography notes).",
+        "Include a 3-question sign-off checklist: (1) Is every word and diacritic natural and accurate as prayed aloud in church? (2) Which denominations in your country use this exact wording? (3) Should an alternate liturgical variant be added alongside it as a second chip?"
+      ],
+      "deliverables": [
+        "artifacts/paternoster/review-packets/README.md",
+        "artifacts/paternoster/review-packets/<lang-id>.md"
+      ],
+      "acceptance": [
+        "0 new NotebookLM notebooks created.",
+        "No new prayer texts invented or machine-translated; packets quote `our-father.json` verbatim."
+      ]
+    },
+    {
+      "id": "paternoster-w5-pool3-sanctuary-hero-plates",
+      "title": "Regional architectural sanctuary hero plates (WebP <= 70 KB, daylight & candlelight) for photo-less churches",
+      "pool": 3,
+      "pool_label": "Gemini Ultra App — Deep Research & Studio Plates",
+      "priority": "medium",
+      "approval_gated": false,
+      "constraints": {
+        "max_bytes_per_webp": 71680,
+        "allow_embedded_text_or_watermarks": false,
+        "use_metered_api": false
+      },
+      "steps": [
+        "Create a culturally respectful set of 12 regional sanctuary & church-exterior plates (Nordic timber/brick, Mediterranean stone, East African brick/garden sanctuary, West African modern chapel, Southern African rural stone church, Latin American colonial courtyard, South Indian Kerala whitewashed church, Southeast Asian tropical timber chapel, Eastern European Orthodox nave light, Pacific island open-air chapel) in two variants each: `warm-daylight` and `evening-candlelight`.",
+        "Enforce zero text, zero numbers, zero watermarks, zero recognizable faces, and warm cinematic light harmonizing with Paternoster's night-and-gold tokens (`--night-0`, `--gold`).",
+        "Encode to responsive WebP (`1600x900` landscape and `900x1200` mobile portrait) strictly `<= 70 KB` per file with precomputed CSS dominant-color placeholders so CLS stays `0.000`."
+      ],
+      "deliverables": [
+        "artifacts/paternoster/sanctuary-plates/manifest.json",
+        "artifacts/paternoster/sanctuary-plates/*.webp"
+      ],
+      "acceptance": [
+        "Every `.webp` file is `<= 70 KB` (`71,680` bytes) and inspected for zero garbled text/watermarks.",
+        "Generated strictly via unlocked Pool 3 (Gemini Ultra App), never Pool 7 metered API."
+      ]
+    },
+    {
+      "id": "paternoster-w5-pool10-church-contact-enrichment",
+      "title": "Public directory & parish contact enrichment for top no-website church leads",
+      "pool": 10,
+      "pool_label": "SuperGrok Web",
+      "priority": "high",
+      "approval_gated": false,
+      "depends_on": [
+        "paternoster-w5-pool5-church-language-join"
+      ],
+      "steps": [
+        "Take top priority no-website church leads from Pool 5 (where raw OSM pins lack phone/WhatsApp/email in ~99% of rows) grouped by region and denomination.",
+        "Search official public diocesan parish directories, national denomination yearbooks, public parish bulletins, and public institutional church pages to locate published parish office phone, public WhatsApp number, service times, and street address.",
+        "Record exact `source_url`, `retrieved_at`, and `confidence` (`high` when name + city/coordinates match official directory; leave `null` whenever uncertain — never guess phone numbers or scrape private personal profiles)."
+      ],
+      "deliverables": [
+        "artifacts/paternoster/enriched-church-contacts.ndjson",
+        "artifacts/paternoster/enrichment-audit-summary.json"
+      ],
+      "acceptance": [
+        "100% of non-null contact fields carry a verifiable public `source_url`.",
+        "Zero personal/private non-institutional contact records collected."
+      ]
+    },
+    {
+      "id": "paternoster-w5-suno-contemplative-ambient-stems",
+      "title": "3 gentle instrumental contemplative prayer stems (muted by default, opt-in background reflection)",
+      "pool": "suno",
+      "pool_label": "Suno Pro",
+      "priority": "low",
+      "approval_gated": true,
+      "approval_reason": "Hold for Nicolai's explicit approval on tone and whether an optional ambient reflection bed should appear beside Listen.",
+      "constraints": {
+        "instrumental_only": true,
+        "default_muted": true,
+        "lazy_loaded_zero_bytes_on_boot": true,
+        "target_loudness_lufs": -26
+      },
+      "steps": [
+        "Compose 3 seamless, purely instrumental 60–90 s contemplative stems with zero vocals, choir syllables, or rhythmic percussion that could compete with spoken prayer in any language: (1) `acoustic-dawn` (warm fingerpicked nylon guitar harmonics), (2) `warm-harmonium` (gentle breath-paced reed drone), (3) `cathedral-strings` (slow chamber strings in open fifths).",
+        "Master stems to `-26.0 LUFS` (`10 dB` quieter than `-16.0 LUFS` spoken Our Father voice recordings) with clean 1.5 s loop crossfade points and `<= 450 KB` AAC/MP3 encodes.",
+        "Keep 100% off by default (`0 bytes` downloaded until the user explicitly toggles ambient sound on) and honour `prefers-reduced-motion` / Stop immediately."
+      ],
+      "deliverables": [
+        "artifacts/paternoster/ambient-stems/acoustic-dawn.mp3",
+        "artifacts/paternoster/ambient-stems/warm-harmonium.mp3",
+        "artifacts/paternoster/ambient-stems/cathedral-strings.mp3",
+        "artifacts/paternoster/ambient-stems/stems-manifest.json"
+      ],
+      "acceptance": [
+        "Strictly approval-gated: do not auto-enable in UI without Nicolai's OK.",
+        "100% instrumental, `-26 ± 1 LUFS`, 0 bytes fetched on page load."
+      ]
+    }
+  ]
+}

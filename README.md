@@ -31,11 +31,11 @@ Pressing **Listen** plays a prepared MP3 with synced gold line-by-line highlight
 ```bash
 bun scripts/make-recordings.mjs --dry-run                      # preview character count & cost (no key needed)
 ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --only=da  # record one language
-ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs            # record all 43 supported languages (skips existing)
+ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs            # record all 61 supported languages (skips existing)
 ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --force    # regenerate existing files
 ```
 
-Five prepared texts (`la` Latin, `ht` Haitian Creole, `ig` Igbo, `tpi` Tok Pisin, `xh` Xhosa) are skipped automatically because ElevenLabs Eleven v4 does not yet support them; they continue to use browser speech when available. Every generated recording starts as `review: "needs-review"` and shows a gentle note while playing until checked by a native speaker.
+Seven prepared texts (`la` Latin, `ht` Haitian Creole, `ig` Igbo, `tpi` Tok Pisin, `xh` Xhosa, `st` Sesotho, `rn` Kirundi) are skipped automatically because ElevenLabs Eleven v4 does not yet support them; they continue to use browser speech when available. Every generated recording starts as `review: "needs-review"` and shows a gentle note while playing until checked by a native speaker.
 
 ## How it is built
 

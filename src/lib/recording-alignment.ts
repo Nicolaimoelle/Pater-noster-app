@@ -45,8 +45,18 @@ export interface PromptLineSpan {
  * - `ig`  (Igbo)
  * - `tpi` (Tok Pisin)
  * - `xh`  (Xhosa — distinct click consonants unsupported in Eleven v4)
+ * - `st`  (Sesotho)
+ * - `rn`  (Kirundi)
  */
-export const ELEVENLABS_UNSUPPORTED_IDS: ReadonlySet<string> = new Set(['la', 'ht', 'ig', 'tpi', 'xh']);
+export const ELEVENLABS_UNSUPPORTED_IDS: ReadonlySet<string> = new Set([
+  'la',
+  'ht',
+  'ig',
+  'tpi',
+  'xh',
+  'st',
+  'rn',
+]);
 
 /**
  * Explicit BCP 47 / prayer ID → ElevenLabs `language_code` overrides verified
