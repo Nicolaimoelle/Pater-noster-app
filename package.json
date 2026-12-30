@@ -11,7 +11,8 @@
     "data": "node scripts/build-countries.mjs",
     "shared": "bun scripts/export-shared.mjs",
     "recordings": "bun scripts/make-recordings.mjs",
-    "deploy": "bun run build && cf deploy ./dist"
+    "leads": "bun scripts/build-leads-shards.mjs",
+    "deploy": "bun run leads && bun run build && cf deploy ./dist"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",

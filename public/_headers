@@ -19,5 +19,10 @@
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 
+# Privacy-safe no-website church directory shards (shared with OpenChurch).
+/data/leads/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /data/world-110m.json
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

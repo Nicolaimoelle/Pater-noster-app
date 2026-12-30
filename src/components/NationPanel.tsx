@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import ChurchLeadsSection from './ChurchLeadsSection';
 import { SEGMENTS, type SegmentId } from '../data/segments';
 import { getPrayer } from '../data/prayers';
 import { getRecordingManifestEntry } from '../data/recordings';
 import { flagEmoji, type NationContent } from '../data/nations';
 import { ordinal } from '../lib/counts';
+import { getCountryLeadCount } from '../lib/leads';
 import { useSpeech } from '../lib/speech';
 import {
   canRecordHumanVoice,
@@ -303,6 +305,7 @@ export default function NationPanel({ content, prayedHere, revealOnMount = false
     );
   };
 
+  const leadCount = getCountryLeadCount(country.a2);
   const downloadExt = userRecording ? extensionForMimeType(userRecording.mimeType) : 'webm';
   const listenButtonLabel = listening ? 'Stop' : hasRealAudio ? 'Listen' : 'Device voice';
   const listenAriaLabel = listening
@@ -312,22 +315,28 @@ export default function NationPanel({ content, prayedHere, revealOnMount = false
       : "Device voice — read aloud with your device's built-in voice";
 
   return (
-    <article className="nation" aria-labelledby="nation-title">
-      <header className="nation__head">
-        <span className="nation__flag" aria-hidden="true">
-          {flagEmoji(country.a2)}
-        </span>
-        <div>
-          <h2 id="nation-title" ref={headingRef} className="nation__title" tabIndex={-1}>
-            {country.name}
-          </h2>
-          <p className="nation__meta">
-            {prayedHere > 0
-              ? `You have prayed for ${country.name} ${prayedHere === 1 ? 'once' : `${prayedHere} times`}`
-              : `The Our Father as ${country.name} prays it`}
-          </p>
-        </div>
-      </header>
+    <>
+      <article className="nation" aria-labelledby="nation-title">
+        <header className="nation__head">
+          <span className="nation__flag" aria-hidden="true">
+            {flagEmoji(country.a2)}
+          </span>
+          <div className="nation__head-main">
+            <h2 id="nation-title" ref={headingRef} className="nation__title" tabIndex={-1}>
+              {country.name}
+            </h2>
+            <p className="nation__meta">
+              {prayedHere > 0
+                ? `You have prayed for ${country.name} ${prayedHere === 1 ? 'once' : `${prayedHere} times`}`
+                : `The Our Father as ${country.name} prays it`}
+            </p>
+          </div>
+          {leadCount > 0 && (
+            <a className="nation__leads-jump" href="#free-websites">
+              Free websites · {leadCount.toLocaleString('en-US')}
+            </a>
+          )}
+        </header>
 
       {usingFallback && (
         <p className="nation__note">
@@ -539,13 +548,16 @@ export default function NationPanel({ content, prayedHere, revealOnMount = false
         </label>
       )}
 
-      {prayer.review === 'needs-review' && (
-        <p className="nation__fine">
-          {isBibleTranslationTradition(prayer.tradition)
-            ? `Prepared from a published ${prayer.english} Scripture translation (${prayer.tradition}). A native-speaker check is still to come — if your church prays a different service wording, we would love to know.`
-            : `Prepared from published ${prayer.english} church sources. A native-speaker check is still to come — if your church prays it differently, we would love to know.`}
-        </p>
-      )}
-    </article>
+        {prayer.review === 'needs-review' && (
+          <p className="nation__fine">
+            {isBibleTranslationTradition(prayer.tradition)
+              ? `Prepared from a published ${prayer.english} Scripture translation (${prayer.tradition}). A native-speaker check is still to come — if your church prays a different service wording, we would love to know.`
+              : `Prepared from published ${prayer.english} church sources. A native-speaker check is still to come — if your church prays it differently, we would love to know.`}
+          </p>
+        )}
+      </article>
+
+      <ChurchLeadsSection country={country} />
+    </>
   );
 }

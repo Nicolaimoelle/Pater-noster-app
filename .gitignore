@@ -6,3 +6,5 @@ dist/
 coverage/
 *.tsbuildinfo
 .cloudflare/
+public/data/leads/*.json
+!public/data/leads/index.json

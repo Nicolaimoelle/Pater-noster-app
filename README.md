@@ -21,8 +21,9 @@ https://paternoster.nicolaimoelgaard.workers.dev — Cloudflare Workers static a
 
 - Redeploy: `bun run deploy` (builds, then `cf deploy ./dist`). It needs Cloudflare sign-in once: `npx cf auth login` on your own computer, or a `CLOUDFLARE_API_TOKEN` with "Workers Scripts: Edit" in CI.
 - Settings: `cloudflare.config.ts` (name, compatibility date, logs and traces on).
-- Headers: `public/_headers` (year-long cache for fingerprinted `/assets/*`; `/data/our-father.json` is readable by any site through `Access-Control-Allow-Origin: *`).
+- Headers: `public/_headers` (year-long cache for fingerprinted `/assets/*`; `/data/our-father.json` and `/data/leads/*` are readable by any site through `Access-Control-Allow-Origin: *`).
 - Church links: `/?church=grace-nakuru#KE` opens a nation directly with a gentle `"Praying with Grace Nakuru"` greeting.
+- Free church websites directory: `bun run leads` builds 221 privacy-safe per-country church shards (`485,987` churches without websites, zero raw phone numbers, persecution-risk countries excluded) into `public/data/leads/`.
 
 ## Voice recordings (human voices first)
 

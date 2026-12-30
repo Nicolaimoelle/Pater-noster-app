@@ -59,10 +59,11 @@ input {
   top: 0;
   z-index: 10;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-3) max(var(--space-5), calc((100% - 1240px) / 2 + var(--space-5)));
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) max(var(--space-5), calc((100% - 1240px) / 2 + var(--space-5)));
   width: 100%;
   background: hsl(224 48% 5% / 0.97);
   box-shadow: 0 1px 0 var(--line);
@@ -74,6 +75,7 @@ input {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  min-height: 44px;
   font-family: var(--font-display);
   font-size: var(--step-1);
   font-weight: 600;
@@ -90,6 +92,59 @@ input {
   background:
     radial-gradient(circle at 35% 30%, hsl(45 96% 80%), var(--gold) 45%, var(--gold-deep) 100%);
   box-shadow: 0 0 18px hsl(42 80% 60% / 0.45);
+}
+
+.top__right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.top__leads {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: hsl(42 78% 62% / 0.12);
+  box-shadow: 0 0 0 1px hsl(42 78% 62% / 0.36) inset;
+  font-size: var(--step--1);
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.top__leads:hover {
+  background: hsl(42 78% 62% / 0.22);
+}
+
+.top__leads:active {
+  transform: scale(0.97);
+}
+
+.top__leads strong {
+  margin-left: var(--space-1);
+  color: var(--gold-bright);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.top__leads-short {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .top__leads-full {
+    display: none;
+  }
+  .top__leads-short {
+    display: inline;
+  }
 }
 
 .top__stats {
@@ -354,7 +409,8 @@ input {
 
 .welcome,
 .nation,
-.search {
+.search,
+.leads {
   position: relative;
   background:
     linear-gradient(180deg, var(--surface-hi), transparent 40%),
@@ -472,6 +528,22 @@ input {
   margin-top: var(--space-4);
 }
 
+.welcome__leads {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.welcome__leads-copy {
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.welcome__leads-btn {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
 /* ---------- Nation ---------- */
 
 .nation {
@@ -488,8 +560,39 @@ input {
 
 .nation__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3) var(--space-4);
+}
+
+.nation__head-main {
+  flex: 1 1 10rem;
+}
+
+.nation__leads-jump {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-pill);
+  background: hsl(42 78% 62% / 0.12);
+  box-shadow: 0 0 0 1px hsl(42 78% 62% / 0.34) inset;
+  font-size: var(--step--1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-bright);
+  text-decoration: none;
+  transition:
+    background var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.nation__leads-jump:hover {
+  background: hsl(42 78% 62% / 0.22);
+}
+
+.nation__leads-jump:active {
+  transform: scale(0.97);
 }
 
 .nation__flag {
@@ -922,6 +1025,155 @@ input {
   color: var(--ink-mute);
 }
 
+/* ---------- Free Church Websites Directory ---------- */
+
+.leads {
+  padding: var(--space-5);
+  scroll-margin-top: var(--space-8);
+}
+
+.leads__head {
+  margin-bottom: var(--space-4);
+}
+
+.leads__eyebrow {
+  margin: 0 0 var(--space-1);
+  font-size: var(--step--1);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.leads__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-2);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.leads__lede {
+  margin: var(--space-2) 0 0;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.leads__search {
+  margin-top: var(--space-4);
+}
+
+.leads__label {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-size: var(--step--1);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+}
+
+.leads__count,
+.leads__status {
+  margin: var(--space-3) 0 0;
+  font-size: var(--step--1);
+  color: var(--ink-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.leads__list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+}
+
+.leads__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.leads__info {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.leads__name {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.leads__loc {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--step--1);
+  color: var(--ink-mute);
+  overflow-wrap: anywhere;
+}
+
+.leads__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--r-pill);
+  background: hsl(42 78% 62% / 0.14);
+  box-shadow: 0 0 0 1px hsl(42 78% 62% / 0.38) inset;
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--gold-bright);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.leads__cta:hover {
+  background: hsl(42 78% 62% / 0.24);
+}
+
+.leads__cta:active {
+  transform: scale(0.97);
+}
+
+.leads__more {
+  width: 100%;
+  margin-top: var(--space-4);
+}
+
+.leads__footer {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+}
+
+.leads__unlisted {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--gold-bright);
+  text-decoration: none;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.leads__unlisted:hover {
+  color: var(--gold-rim);
+  text-decoration: underline;
+}
+
 .foot {
   padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));
   text-align: center;
@@ -941,7 +1193,8 @@ input {
     padding-top: var(--space-4);
   }
   .welcome,
-  .nation {
+  .nation,
+  .leads {
     padding: var(--space-4);
   }
   .search {

@@ -4,6 +4,7 @@ import NationSearch from './components/NationSearch';
 import { flagEmoji, getCountry, getNationContent, guessCountry, hasOwnLanguage } from './data/nations';
 import { parseChurchGreeting, parseCountryFromHash } from './lib/church';
 import { useCounts } from './lib/counts';
+import { getCountryLeadCount, LEADS_INDEX } from './lib/leads';
 
 // The globe loads after the first paint so the prayer is never waiting on the map.
 const Globe = lazy(() => import('./components/Globe'));
@@ -41,6 +42,28 @@ export default function App() {
   const nameOf = useCallback((a2: string) => getCountry(a2)?.name ?? a2, []);
   const homeCountry = home ? getCountry(home) : undefined;
 
+  const openFreeWebsites = useCallback(() => {
+    const target =
+      selected && getCountryLeadCount(selected) > 0
+        ? selected
+        : homeCountry && getCountryLeadCount(homeCountry.a2) > 0
+          ? homeCountry.a2
+          : 'DK';
+    if (selected !== target) {
+      setSelected(target);
+      history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${target}`);
+    }
+    window.setTimeout(() => {
+      const section = document.getElementById('free-websites');
+      section?.scrollIntoView({
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    }, 60);
+  }, [selected, homeCountry]);
+
+  const totalLeadsFormatted = LEADS_INDEX.total.toLocaleString('en-US');
+
   return (
     <div className="app">
       <header className="top">
@@ -56,14 +79,21 @@ export default function App() {
           <span className="brand__mark" aria-hidden="true" />
           Pater Noster
         </a>
-        <p className="top__stats" aria-label="Your prayers on this device">
-          <span>
-            <strong>{counts.total}</strong> {counts.total === 1 ? 'prayer' : 'prayers'}
-          </span>
-          <span>
-            <strong>{nationsPrayed}</strong> {nationsPrayed === 1 ? 'nation' : 'nations'}
-          </span>
-        </p>
+        <div className="top__right">
+          <button type="button" className="top__leads" onClick={openFreeWebsites}>
+            <span className="top__leads-full">Free church websites · </span>
+            <span className="top__leads-short">Free websites · </span>
+            <strong>{totalLeadsFormatted}</strong>
+          </button>
+          <p className="top__stats" aria-label="Your prayers on this device">
+            <span>
+              <strong>{counts.total}</strong> {counts.total === 1 ? 'prayer' : 'prayers'}
+            </span>
+            <span>
+              <strong>{nationsPrayed}</strong> {nationsPrayed === 1 ? 'nation' : 'nations'}
+            </span>
+          </p>
+        </div>
       </header>
 
       <main className="stage">
@@ -93,7 +123,7 @@ export default function App() {
           </ul>
         </section>
 
-        <section className={content ? "side side--chosen" : "side"} aria-label="Prayer">
+        <section className={content ? 'side side--chosen' : 'side'} aria-label="Prayer">
           <NationSearch onSelect={select} />
           {content ? (
             <NationPanel
@@ -125,6 +155,15 @@ export default function App() {
                     Start in English
                   </button>
                 )}
+              </div>
+
+              <div className="welcome__leads">
+                <p className="welcome__leads-copy">
+                  Know a church that still has no website? Launch a free website &amp; Pastor App in one tap.
+                </p>
+                <button type="button" className="btn btn--quiet btn--listen welcome__leads-btn" onClick={openFreeWebsites}>
+                  Free church websites · {totalLeadsFormatted} churches
+                </button>
               </div>
             </article>
           )}
