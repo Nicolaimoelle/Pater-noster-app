@@ -61,10 +61,11 @@ describe('nations', () => {
   });
 
   it('falls back to English honestly', () => {
-    const c = getNationContent('MN');
+    const c = getNationContent('NP');
     expect(c?.usingFallback).toBe(true);
     expect(c?.prayers[0].id).toBe('en');
     expect(getNationContent('DK')?.usingFallback).toBe(false);
+    expect(getNationContent('MN')?.usingFallback).toBe(false);
   });
 
   it('makes flags and guesses the home country', () => {

@@ -197,11 +197,12 @@ describe('resolveElevenLabsLanguageCode', () => {
     'cs', 'hu', 'hr', 'ro', 'el', 'ru', 'uk', 'ar', 'sw', 'fil', 'id', 'vi',
     'zh', 'ko', 'ja', 'bn', 'ha', 'hi', 'lg', 'mg', 'ml', 'my', 'rw', 'ta',
     'te', 'th', 'ur', 'yo', 'zu', 'bg', 'sr', 'sk', 'sl', 'lt', 'lv', 'et',
-    'af', 'tn', 'tr', 'hy', 'ka', 'fa', 'he', 'mr', 'gu', 'kn', 'pa',
+    'af', 'tn', 'tr', 'hy', 'ka', 'fa', 'he', 'mr', 'gu', 'kn', 'pa', 'mk',
+    'is', 'mt', 'be', 'si', 'mn', 'kk',
   ]);
 
   it('excludes unsupported Eleven v4 languages and maps tricky ISO codes (Filipino -> fil, Norwegian -> no, Chinese -> zh)', () => {
-    for (const unsupported of ['la', 'ht', 'ig', 'tpi', 'xh', 'st', 'rn']) {
+    for (const unsupported of ['la', 'ht', 'ig', 'tpi', 'xh', 'st', 'rn', 'sq', 'sm', 'to', 'fj']) {
       expect(resolveElevenLabsLanguageCode({ id: unsupported, lang: unsupported })).toBeNull();
     }
     expect(resolveElevenLabsLanguageCode({ id: 'tl', lang: 'fil-PH' })).toBe('fil');
@@ -212,7 +213,7 @@ describe('resolveElevenLabsLanguageCode', () => {
   });
 
   it('resolves every supported prayer in PRAYERS to a verified Eleven v4 language code', () => {
-    expect(PRAYERS.length).toBe(68);
+    expect(PRAYERS.length).toBe(79);
     for (const prayer of PRAYERS) {
       const code = resolveElevenLabsLanguageCode(prayer);
       if (ELEVENLABS_UNSUPPORTED_IDS.has(prayer.id)) {
@@ -226,7 +227,7 @@ describe('resolveElevenLabsLanguageCode', () => {
 });
 
 describe('scripts/make-recordings.mjs CLI', () => {
-  it('runs --dry-run without an API key and reports character counts across all 61 supported languages', async () => {
+  it('runs --dry-run without an API key and reports character counts across all 68 supported languages', async () => {
     const { execFileSync } = await import('node:child_process');
     const out = execFileSync('bun', ['scripts/make-recordings.mjs', '--dry-run'], {
       encoding: 'utf8',
@@ -234,10 +235,10 @@ describe('scripts/make-recordings.mjs CLI', () => {
     });
     expect(out).toContain('model: eleven_v4');
     expect(out).toContain(
-      'Skipping 7 unsupported ElevenLabs prayer(s): la (Latin), ht (Haitian Creole), ig (Igbo), tpi (Tok Pisin), xh (Xhosa), st (Sesotho), rn (Kirundi)',
+      'Skipping 11 unsupported ElevenLabs prayer(s): la (Latin), ht (Haitian Creole), ig (Igbo), tpi (Tok Pisin), xh (Xhosa), st (Sesotho), rn (Kirundi), sq (Albanian), sm (Samoan), to (Tongan), fj (Fijian)',
     );
-    expect(out).toContain('Selected prayers:   61');
-    expect(out).toContain('Total characters:   19991');
+    expect(out).toContain('Selected prayers:   68');
+    expect(out).toContain('Total characters:   22319');
   });
 
   it('supports --only=<id> in --dry-run and rejects unsupported languages (la, xh, st)', async () => {
