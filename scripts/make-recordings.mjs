@@ -25,7 +25,7 @@ const manifestPath = resolve(root, 'src/data/recordings.generated.json');
 
 // Verified against ElevenLabs docs (Dec 2026):
 // - Endpoint: POST https://api.elevenlabs.io/v1/text-to-speech/:voice_id/with-timestamps
-// - Model: `eleven_v4` (90+ languages with native accent handling across all 68 supported prayers)
+// - Model: `eleven_v4` (90+ languages with native accent handling across all 71 supported prayers)
 // - Default voice: `JBFqnCBsd6RMkjVDRZzb` (George — warm, calm premade voice)
 const DEFAULT_MODEL_ID = process.env.ELEVENLABS_MODEL_ID?.trim() || 'eleven_v4';
 const DEFAULT_VOICE_ID = process.env.ELEVENLABS_VOICE_ID?.trim() || 'JBFqnCBsd6RMkjVDRZzb';
