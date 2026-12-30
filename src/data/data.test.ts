@@ -28,12 +28,15 @@ describe('prayer texts', () => {
     }
   });
 
-  it('recordings manifest only references supported prayers and respects human review', () => {
+  it('recordings manifest only references known prayers, enforces kind="human"|"ai", and respects human review', () => {
     const knownIds = new Set(PRAYERS.map((p) => p.id));
     const reviewedRecordingsByPerson: string[] = [];
     for (const [id, entry] of Object.entries(RECORDINGS_MANIFEST)) {
       expect(knownIds.has(id), id).toBe(true);
-      expect(ELEVENLABS_UNSUPPORTED_IDS.has(id), id).toBe(false);
+      expect(entry.kind === 'human' || entry.kind === 'ai', id).toBe(true);
+      if (entry.kind !== 'human') {
+        expect(ELEVENLABS_UNSUPPORTED_IDS.has(id), id).toBe(false);
+      }
       expect(entry.review === 'reviewed', id).toBe(reviewedRecordingsByPerson.includes(id));
     }
   });

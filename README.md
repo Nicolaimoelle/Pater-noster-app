@@ -24,18 +24,19 @@ https://paternoster.nicolaimoelgaard.workers.dev — Cloudflare Workers static a
 - Headers: `public/_headers` (year-long cache for fingerprinted `/assets/*`; `/data/our-father.json` is readable by any site through `Access-Control-Allow-Origin: *`).
 - Church links: `/?church=grace-nakuru#KE` opens a nation directly with a gentle `"Praying with Grace Nakuru"` greeting.
 
-## Voice recordings
+## Voice recordings (human voices first)
 
-Pressing **Listen** plays a prepared MP3 with synced gold line-by-line highlighting when listed in `src/data/recordings.generated.json` (downloaded only when Listen is pressed), and falls back to the device's own speech voice when no recording exists.
+- **Real human recordings (`Listen`):** Bundled human recordings in `public/audio/<id>.mp3` + `<id>.json` (`kind: "human"`, starting with Public Domain spoken Latin *Pater Noster* `la` and the German parish congregation *Vaterunser* `de`) play with synced gold line-by-line highlighting — downloaded only when **Listen** is pressed (`0` bytes on page load).
+- **Record your own human voice (`Add human voice`):** Any native speaker, pastor, or choir can tap **Add human voice** on their phone, tap through each line as they pray to capture exact line timings, save privately on their device (IndexedDB `pn.human-audio.v1`), and download `.webm + timings` in one tap to share.
+- **Honest device fallback (`Device voice`):** Languages without a recording yet show **Device voice** rather than pretending the phone's built-in TTS is a studio recording.
 
 ```bash
 bun scripts/make-recordings.mjs --dry-run                      # preview character count & cost (no key needed)
-ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --only=da  # record one language
-ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs            # record all 71 supported languages (skips existing)
-ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --force    # regenerate existing files
+bun scripts/make-recordings.mjs --sample --dry-run             # preview 3-language audition pack (da, en, sw)
+ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --sample   # record 3 contemplative 0.88x samples (~970 credits)
+ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs            # record remaining supported languages (never overwrites kind="human")
+bun scripts/make-recordings.mjs --sync-manifest                # rebuild src/data/recordings.generated.json
 ```
-
-Eleven prepared texts (`la` Latin, `ht` Haitian Creole, `ig` Igbo, `tpi` Tok Pisin, `xh` Xhosa, `st` Sesotho, `rn` Kirundi, `sq` Albanian, `sm` Samoan, `to` Tongan, `fj` Fijian) are skipped automatically because ElevenLabs Eleven v4 does not yet support them; they continue to use browser speech when available. Every generated recording starts as `review: "needs-review"` and shows a gentle note while playing until checked by a native speaker.
 
 ## How it is built
 

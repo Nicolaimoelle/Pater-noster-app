@@ -1,29 +1,72 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { SEGMENTS, type SegmentId } from '../data/segments';
 import { getPrayer } from '../data/prayers';
-import { hasRecording } from '../data/recordings';
+import { getRecordingManifestEntry } from '../data/recordings';
 import { flagEmoji, type NationContent } from '../data/nations';
 import { ordinal } from '../lib/counts';
 import { useSpeech } from '../lib/speech';
+import {
+  canRecordHumanVoice,
+  deleteUserRecording,
+  downloadUserRecordingFiles,
+  extensionForMimeType,
+  finalizeTapLineTimings,
+  getUserRecording,
+  pickSupportedRecordingMimeType,
+  saveUserRecording,
+  type UserVoiceRecording,
+} from '../lib/user-recordings';
 
 interface Props {
   content: NationContent;
   prayedHere: number;
+  revealOnMount?: boolean;
   onPray: () => { total: number; here: number };
 }
 
 const ENGLISH = getPrayer('en');
 
-export default function NationPanel({ content, prayedHere, onPray }: Props) {
+const BIBLE_TRADITION_RE =
+  /\b(bible|matthew\s*6|bibele|bibliya|bibiliya|alkitab|baibel|baịbụlụ|bíbélì|littafi|kitāb|kutsal\s+kitap|tusi\s+paia|vola\s+tabu|библи|кітап)\b/i;
+
+export function isBibleTranslationTradition(tradition: string): boolean {
+  return BIBLE_TRADITION_RE.test(tradition);
+}
+
+function formatClock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${mins}:${String(rem).padStart(2, '0')}`;
+}
+
+export default function NationPanel({ content, prayedHere, revealOnMount = false, onPray }: Props) {
   const { country, prayers, usingFallback } = content;
   const [langIdx, setLangIdx] = useState(0);
   const [showEnglish, setShowEnglish] = useState(false);
   const [open, setOpen] = useState<SegmentId | null>(null);
   const [thanks, setThanks] = useState<string | null>(null);
   const [glow, setGlow] = useState(0);
+
+  // Local human voice recording state (`pn.human-audio.v1`).
+  const [canRecord] = useState(canRecordHumanVoice);
+  const [userRecording, setUserRecording] = useState<UserVoiceRecording | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recLineIdx, setRecLineIdx] = useState(0);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [recError, setRecError] = useState<string | null>(null);
+
   const speech = useSpeech();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const englishId = useId();
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const tapStartsRef = useRef<number[]>([0]);
+  const recStartedAtRef = useRef<number>(0);
+  const recTimerRef = useRef<number | null>(null);
+  const discardOnStopRef = useRef(false);
 
   const prayer = prayers[Math.min(langIdx, prayers.length - 1)];
   const isEnglish = prayer.id === 'en';
@@ -32,14 +75,58 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
     [prayer],
   );
 
-  // New nation: reset to its first language and bring its name into view.
+  const teardownRecorder = useCallback((discard: boolean) => {
+    if (recTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
+    }
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      discardOnStopRef.current = discard;
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore already-stopped MediaRecorder instances.
+      }
+    }
+    mediaRecorderRef.current = null;
+    const stream = mediaStreamRef.current;
+    if (stream) {
+      mediaStreamRef.current = null;
+      stream.getTracks().forEach((track) => track.stop());
+    }
+    if (discard) {
+      chunksRef.current = [];
+      setIsRecording(false);
+      setRecLineIdx(0);
+      setRecSeconds(0);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => teardownRecorder(true);
+  }, [teardownRecorder]);
+
+  // Load any saved human recording for the active prayer language.
+  useEffect(() => {
+    let cancelled = false;
+    setRecError(null);
+    getUserRecording(prayer.id).then((saved) => {
+      if (!cancelled) setUserRecording(saved);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [prayer.id]);
+
+  // New nation: reset to its first language and, when interactively chosen, lift its name into view.
   useEffect(() => {
     setLangIdx(0);
     setOpen(null);
     setThanks(null);
     speech.stop();
-    // On phones the panel sits below the globe: lift it just enough that the
-    // nation's name and first lines show, while the globe stays mostly in view.
+    teardownRecorder(true);
+    if (!revealOnMount) return;
     const h = headingRef.current;
     const top = h?.getBoundingClientRect().top ?? 0;
     const reveal = Math.min(280, window.innerHeight * 0.4);
@@ -52,25 +139,158 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [country.a2]);
 
-  useEffect(() => speech.stop, [prayer.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    speech.stop();
+    teardownRecorder(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prayer.id]);
 
   const listening = speech.active !== null;
-  const recorded = hasRecording(prayer.id);
+  const manifestEntry = getRecordingManifestEntry(prayer.id);
+  const recorded = Boolean(manifestEntry);
+  const hasRealAudio = Boolean(userRecording) || recorded;
   const hasBrowserVoice = speech.supported && (!speech.voicesLoaded || speech.hasVoice(prayer.lang));
-  const canListen = recorded || hasBrowserVoice;
+  const canListen = hasRealAudio || hasBrowserVoice;
 
   const toggleListen = () => {
     if (listening) return speech.stop();
+    if (isRecording) teardownRecorder(true);
     setOpen(null);
     speech.speak({
       prayerId: prayer.id,
       lang: prayer.lang,
       lines: lines.map((l) => ({ segment: l.seg.id, text: l.text })),
+      userRecording,
     });
+  };
+
+  const startHumanRecording = async () => {
+    if (!canRecord || isRecording) return;
+    speech.stop();
+    setOpen(null);
+    setThanks(null);
+    setRecError(null);
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      mediaStreamRef.current = stream;
+
+      const { mimeType } = pickSupportedRecordingMimeType();
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      chunksRef.current = [];
+      tapStartsRef.current = [0];
+      discardOnStopRef.current = false;
+
+      const activePrayerId = prayer.id;
+      const activePrayerLang = prayer.lang;
+      const activeLines = lines.map((l) => ({ segment: l.seg.id, text: l.text }));
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          chunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const streamToStop = mediaStreamRef.current;
+        if (streamToStop) {
+          mediaStreamRef.current = null;
+          streamToStop.getTracks().forEach((track) => track.stop());
+        }
+        if (recTimerRef.current !== null && typeof window !== 'undefined') {
+          window.clearInterval(recTimerRef.current);
+          recTimerRef.current = null;
+        }
+
+        const shouldDiscard = discardOnStopRef.current;
+        const chunks = chunksRef.current;
+        chunksRef.current = [];
+        setIsRecording(false);
+        setRecLineIdx(0);
+        setRecSeconds(0);
+
+        if (shouldDiscard || chunks.length === 0) return;
+
+        const elapsedSec = Math.max(0.5, (performance.now() - recStartedAtRef.current) / 1000);
+        const resolvedMime = recorder.mimeType || mimeType || chunks[0]?.type || 'audio/webm';
+        const blob = new Blob(chunks, { type: resolvedMime });
+        if (blob.size === 0) return;
+
+        const computedTimings = finalizeTapLineTimings(activeLines, tapStartsRef.current, elapsedSec);
+        const record: UserVoiceRecording = {
+          prayerId: activePrayerId,
+          lang: activePrayerLang,
+          mimeType: resolvedMime,
+          blob,
+          durationSec: Math.round(elapsedSec * 10) / 10,
+          createdAt: new Date().toISOString(),
+          lines: computedTimings,
+        };
+
+        await saveUserRecording(record);
+        setUserRecording(record);
+      };
+
+      recStartedAtRef.current = performance.now();
+      setRecLineIdx(0);
+      setRecSeconds(0);
+      setIsRecording(true);
+      recorder.start(250);
+
+      recTimerRef.current = window.setInterval(() => {
+        const elapsed = (performance.now() - recStartedAtRef.current) / 1000;
+        setRecSeconds(elapsed);
+      }, 250);
+    } catch {
+      teardownRecorder(true);
+      setRecError(
+        'Microphone access was not granted. Allow microphone access in your browser settings to record your voice.',
+      );
+    }
+  };
+
+  const advanceRecordingLine = (targetIdx?: number) => {
+    if (!isRecording) return;
+    const nextIdx = targetIdx !== undefined ? targetIdx : recLineIdx + 1;
+    if (nextIdx <= recLineIdx || nextIdx >= lines.length) return;
+
+    const nowSec = Math.max(0.05, (performance.now() - recStartedAtRef.current) / 1000);
+    const taps = [...tapStartsRef.current];
+    const prevTap = taps[taps.length - 1] ?? 0;
+    const steps = nextIdx - (taps.length - 1);
+    for (let step = 1; step <= steps; step++) {
+      taps.push(prevTap + ((nowSec - prevTap) * step) / steps);
+    }
+    tapStartsRef.current = taps;
+    setRecLineIdx(nextIdx);
+  };
+
+  const stopAndSaveRecording = () => {
+    if (!isRecording) return;
+    teardownRecorder(false);
+  };
+
+  const cancelHumanRecording = () => {
+    if (!isRecording) return;
+    teardownRecorder(true);
+  };
+
+  const removeSavedRecording = async () => {
+    speech.stop();
+    await deleteUserRecording(prayer.id);
+    setUserRecording(null);
   };
 
   const amen = () => {
     speech.stop();
+    if (isRecording) teardownRecorder(true);
     const { total, here } = onPray();
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setGlow((g) => (g >= 1_000_000 ? 1 : g + 1));
@@ -82,6 +302,14 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
         : `Amen. That was your ${ordinal(total)} Our Father, and your ${ordinal(here)} for ${country.name}.`,
     );
   };
+
+  const downloadExt = userRecording ? extensionForMimeType(userRecording.mimeType) : 'webm';
+  const listenButtonLabel = listening ? 'Stop' : hasRealAudio ? 'Listen' : 'Device voice';
+  const listenAriaLabel = listening
+    ? 'Stop reading aloud'
+    : hasRealAudio
+      ? undefined
+      : "Device voice — read aloud with your device's built-in voice";
 
   return (
     <article className="nation" aria-labelledby="nation-title">
@@ -130,21 +358,26 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
       <ol className="prayer" lang={prayer.lang} dir={prayer.dir}>
         {lines.map(({ seg, text }, i) => {
           const isOpen = open === seg.id;
+          const isHighlighted = speech.active === i || (isRecording && recLineIdx === i);
           return (
             <li
               key={seg.id}
-              className={[
-                'prayer__item',
-                speech.active === i ? 'is-speaking' : '',
-                seg.required ? '' : 'is-optional',
-              ].join(' ')}
+              className={['prayer__item', isHighlighted ? 'is-speaking' : '', seg.required ? '' : 'is-optional'].join(
+                ' ',
+              )}
             >
               <button
                 type="button"
                 className="prayer__line"
                 aria-expanded={isOpen}
                 aria-controls={`meaning-${seg.id}`}
-                onClick={() => setOpen(isOpen ? null : seg.id)}
+                onClick={() => {
+                  if (isRecording) {
+                    advanceRecordingLine(i);
+                  } else {
+                    setOpen(isOpen ? null : seg.id);
+                  }
+                }}
               >
                 <span className="prayer__text">{text}</span>
                 {showEnglish && !isEnglish && ENGLISH.lines[seg.id] && (
@@ -162,20 +395,25 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
         })}
       </ol>
 
-      <p className="nation__hint">Tap any line to see what it means.</p>
+      <p className="nation__hint">
+        {isRecording
+          ? 'Read the gold-highlighted line prayerfully, then tap “Tap next line” (or tap the next line itself) as you pray.'
+          : 'Tap any line to see what it means.'}
+      </p>
 
       <div className="actions">
         <button
           type="button"
-          className="btn btn--quiet"
+          className={hasRealAudio ? 'btn btn--quiet btn--listen' : 'btn btn--quiet'}
           onClick={toggleListen}
-          disabled={!canListen}
+          disabled={!canListen || isRecording}
           aria-pressed={listening}
+          aria-label={listenAriaLabel}
         >
           <span className="btn__icon" aria-hidden="true">
             {listening ? '■' : '▶'}
           </span>
-          {listening ? 'Stop' : 'Listen'}
+          {listenButtonLabel}
         </button>
         <button type="button" className="btn btn--primary" onClick={amen}>
           {glow > 0 && (
@@ -189,11 +427,99 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
           Amen — I prayed it
         </button>
       </div>
-      {listening && speech.source === 'recording' && speech.recordingReview === 'needs-review' && (
-        <p className="nation__hint">Voice recording awaits a native-speaker check.</p>
+
+      {listening && speech.source === 'browser' && (
+        <p className="nation__hint">
+          Using your device’s built-in voice{canRecord ? ' — record a real human voice below' : ''}.
+        </p>
       )}
-      {!canListen && (
-        <p className="nation__hint">This device has no voice for {prayer.english} yet, so Listen is not available.</p>
+      {listening && speech.source === 'user-recording' && (
+        <p className="nation__hint">Playing your human voice recording saved on this device.</p>
+      )}
+      {listening && speech.source === 'recording' && speech.recordingKind === 'human' && (
+        <p className="nation__hint">
+          Human voice recording{speech.recordingSpeaker ? ` — ${speech.recordingSpeaker}` : ''}
+          {speech.recordingLicense ? ` (${speech.recordingLicense})` : ''}.
+        </p>
+      )}
+      {listening &&
+        speech.source === 'recording' &&
+        speech.recordingKind !== 'human' &&
+        speech.recordingReview === 'needs-review' && (
+          <p className="nation__hint">Voice recording awaits a native-speaker check.</p>
+        )}
+      {!canListen && !isRecording && (
+        <p className="nation__hint">
+          This device has no built-in voice for {prayer.english} yet
+          {canRecord ? ' — you can add a human voice recording below.' : '.'}
+        </p>
+      )}
+
+      {canRecord && (
+        <section className="recorder" aria-label="Human voice recording">
+          {isRecording ? (
+            <div className="recorder__live">
+              <p className="recorder__status" role="status" aria-live="polite">
+                <span className="recorder__dot" aria-hidden="true" />
+                Recording {formatClock(recSeconds)} · Line {recLineIdx + 1} of {lines.length}
+              </p>
+              <div className="recorder__actions">
+                <button
+                  type="button"
+                  className="btn btn--quiet btn--sm"
+                  onClick={() => advanceRecordingLine()}
+                  disabled={recLineIdx >= lines.length - 1}
+                >
+                  Tap next line
+                </button>
+                <button type="button" className="btn btn--primary btn--sm" onClick={stopAndSaveRecording}>
+                  Stop &amp; Save
+                </button>
+                <button type="button" className="btn btn--quiet btn--sm" onClick={cancelHumanRecording}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : userRecording ? (
+            <div className="recorder__saved">
+              <p className="recorder__caption">
+                Your human voice is saved on this device ({Math.max(1, Math.round(userRecording.durationSec))}s).
+              </p>
+              <div className="recorder__actions">
+                <button
+                  type="button"
+                  className="btn btn--quiet btn--sm"
+                  onClick={() => downloadUserRecordingFiles(userRecording)}
+                >
+                  Download recording (.{downloadExt} + timings)
+                </button>
+                <button type="button" className="btn btn--quiet btn--sm" onClick={startHumanRecording}>
+                  Record again
+                </button>
+                <button type="button" className="btn btn--quiet btn--sm" onClick={removeSavedRecording}>
+                  Remove my recording
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="recorder__prompt">
+              <button type="button" className="btn btn--quiet btn--sm" onClick={startHumanRecording}>
+                <span className="recorder__mic" aria-hidden="true" />
+                Add human voice
+              </button>
+              <p className="recorder__caption">
+                {manifestEntry?.kind === 'human'
+                  ? `Human recording: ${manifestEntry.speaker ?? 'Community voice'}${manifestEntry.license ? ` (${manifestEntry.license})` : ''}. You can also record your own voice.`
+                  : `Speak or sing this prayer in your own human voice (saved privately on this device, with optional download to share).`}
+              </p>
+            </div>
+          )}
+          {recError && (
+            <p className="recorder__error" role="alert">
+              {recError}
+            </p>
+          )}
+        </section>
       )}
 
       <p className="thanks" role="status" aria-live="polite">
@@ -215,8 +541,9 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
 
       {prayer.review === 'needs-review' && (
         <p className="nation__fine">
-          This is the text commonly prayed in churches that use {prayer.english}. A native speaker check is still to
-          come — if your church prays it differently, we would love to know.
+          {isBibleTranslationTradition(prayer.tradition)
+            ? `Prepared from a published ${prayer.english} Scripture translation (${prayer.tradition}). A native-speaker check is still to come — if your church prays a different service wording, we would love to know.`
+            : `Prepared from published ${prayer.english} church sources. A native-speaker check is still to come — if your church prays it differently, we would love to know.`}
         </p>
       )}
     </article>

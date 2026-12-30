@@ -1,8 +1,12 @@
+import type { RecordingKind } from '../lib/recording-alignment';
 import type { ReviewStatus } from './prayers';
 import rawManifest from './recordings.generated.json';
 
 export interface RecordingManifestEntry {
   review: ReviewStatus;
+  kind?: RecordingKind;
+  speaker?: string;
+  license?: string;
 }
 
 /**
@@ -22,4 +26,8 @@ export function getRecordingManifestEntry(prayerId: string): RecordingManifestEn
 
 export function hasRecording(prayerId: string): boolean {
   return Boolean(getRecordingManifestEntry(prayerId));
+}
+
+export function isHumanRecording(prayerId: string): boolean {
+  return getRecordingManifestEntry(prayerId)?.kind === 'human';
 }

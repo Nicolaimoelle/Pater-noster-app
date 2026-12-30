@@ -1,0 +1,22 @@
+{
+  "id": "de",
+  "lang": "de-DE",
+  "kind": "human",
+  "speaker": "Parish congregation of Christus König, Leverkusen",
+  "source": "https://commons.wikimedia.org/wiki/File:German_lords_prayer_parish.ogg",
+  "license": "Public domain",
+  "review": "needs-review",
+  "generatedAt": "2026-12-30T14:11:00.000Z",
+  "lines": [
+    { "segment": "address", "start": 0.44, "end": 2.41 },
+    { "segment": "name", "start": 3.0, "end": 4.72 },
+    { "segment": "kingdom", "start": 5.41, "end": 6.69 },
+    { "segment": "will", "start": 7.26, "end": 10.78 },
+    { "segment": "bread", "start": 11.75, "end": 14.07 },
+    { "segment": "forgive", "start": 14.78, "end": 19.23 },
+    { "segment": "temptation", "start": 20.24, "end": 21.91 },
+    { "segment": "deliver", "start": 22.62, "end": 24.6 },
+    { "segment": "doxology", "start": 25.59, "end": 30.81 },
+    { "segment": "amen", "start": 30.96, "end": 31.69 }
+  ]
+}

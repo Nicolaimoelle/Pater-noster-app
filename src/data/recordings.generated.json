@@ -1,1 +1,294 @@
-{}
+{
+  "en": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "la": {
+    "review": "needs-review",
+    "kind": "human",
+    "speaker": "Geremia (spoken Ecclesiastical Latin)",
+    "license": "Public domain"
+  },
+  "da": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "es-ES": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "es-419": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "fr": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "de": {
+    "review": "needs-review",
+    "kind": "human",
+    "speaker": "Parish congregation of Christus König, Leverkusen",
+    "license": "Public domain"
+  },
+  "it": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "pt": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "nl": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "sv": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "nb": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "fi": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "pl": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "cs": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "hu": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "hr": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ro": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "el": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ru": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "uk": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ar": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "sw": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "tl": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "id": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "vi": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "zh-Hans": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "zh-Hant": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ko": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ja": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "bn": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ha": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "hi": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "lg": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "mg": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ml": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "my": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "rw": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ta": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "te": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "th": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ur": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "yo": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "zu": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "bg": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "sr": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "sk": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "sl": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "lt": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "lv": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "et": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "af": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "tn": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "tr": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "hy": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ka": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "fa": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "he": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "mr": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "gu": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "kn": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "pa": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "mk": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "is": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "mt": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "be": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "si": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "mn": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "kk": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "am": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ne": {
+    "review": "needs-review",
+    "kind": "ai"
+  },
+  "ms": {
+    "review": "needs-review",
+    "kind": "ai"
+  }
+}

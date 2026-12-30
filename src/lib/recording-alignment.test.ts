@@ -4,6 +4,7 @@ import { SEGMENTS } from '../data/segments';
 import {
   alignPrayerLines,
   buildRecordingPrompt,
+  DEFAULT_PRAYER_AUDIO_TAG,
   ELEVENLABS_UNSUPPORTED_IDS,
   findActiveLineIndex,
   resolveElevenLabsLanguageCode,
@@ -226,29 +227,68 @@ describe('resolveElevenLabsLanguageCode', () => {
   });
 });
 
-describe('scripts/make-recordings.mjs CLI', () => {
-  it('runs --dry-run without an API key and reports character counts across all 71 supported languages', async () => {
+describe('scripts/make-recordings.mjs CLI & Eleven v4 contemplative prayer tuning', () => {
+  it('aligns leading Eleven v4 [softly, reverently] audio tags whether included or stripped by alignment', () => {
+    const lines: PrayerSegmentLine[] = [
+      { segment: 'address', text: 'Our Father, who art in heaven,' },
+      { segment: 'name', text: 'hallowed be thy name;' },
+      { segment: 'amen', text: 'Amen.' },
+    ];
+    const opts = { lineBreak: '\n\n', audioTag: DEFAULT_PRAYER_AUDIO_TAG };
+    const { text, spans } = buildRecordingPrompt(lines, opts);
+    expect(text).toBe('[softly, reverently]\n\nOur Father, who art in heaven,\n\nhallowed be thy name;\n\nAmen.');
+    const cps = Array.from(text);
+    for (const sp of spans) {
+      expect(cps.slice(sp.codePointStart, sp.codePointEnd).join('')).toBe(sp.text);
+    }
+
+    // Mode A (live Eleven v4 `alignment`): literal `[softly, reverently]\n\n` prefix included across leading breath.
+    const withTag = mockCharAlignment(text, 0.05, 0.35);
+    const timingsFromTagged = alignPrayerLines(lines, withTag, opts);
+    expect(timingsFromTagged).toHaveLength(3);
+    expect(timingsFromTagged[0].start).toBeGreaterThan(0.5); // starts on 'O' of "Our Father", after silent tag breath
+    expect(timingsFromTagged[1].start - timingsFromTagged[0].end).toBeCloseTo(0.7, 2);
+
+    // Mode B (`normalized_alignment` where bracketed tag was stripped before line 1).
+    const strippedText = lines.map((l) => l.text).join('\n\n');
+    const timingsFromStripped = alignPrayerLines(lines, mockCharAlignment(strippedText, 0.05, 0.35), opts);
+    expect(timingsFromStripped).toHaveLength(3);
+    expect(timingsFromStripped[0].start).toBeCloseTo(0.12, 2);
+    expect(timingsFromStripped[1].start - timingsFromStripped[0].end).toBeCloseTo(0.7, 2);
+  });
+
+  it('runs --dry-run without an API key, reports Eleven v4 stability 0.36 + [softly, reverently] tag, and protects kind="human" recordings even with --force', async () => {
     const { execFileSync } = await import('node:child_process');
-    const out = execFileSync('bun', ['scripts/make-recordings.mjs', '--dry-run'], {
+    const out = execFileSync('bun', ['scripts/make-recordings.mjs', '--dry-run', '--force'], {
       encoding: 'utf8',
       env: { ...process.env, ELEVENLABS_API_KEY_RAW: '', ELEVENLABS_API_KEY: '' },
     });
     expect(out).toContain('model: eleven_v4');
+    expect(out).toContain('stability: 0.36, tag: [softly, reverently]');
     expect(out).toContain(
       'Skipping 11 unsupported ElevenLabs prayer(s): la (Latin), ht (Haitian Creole), ig (Igbo), tpi (Tok Pisin), xh (Xhosa), st (Sesotho), rn (Kirundi), sq (Albanian), sm (Samoan), to (Tongan), fj (Fijian)',
     );
-    expect(out).toContain('Selected prayers:   71');
-    expect(out).toContain('Total characters:   23331');
+    expect(out).toContain('[skip (human)]  German');
+    expect(out).toContain('Selected prayers:   71 (70 to generate,');
+    expect(out).toContain('1 human protected)');
+    expect(out).toContain('Total characters:   25498 (25095 to send now');
   });
 
-  it('supports --only=<id> in --dry-run and rejects unsupported languages (la, xh, st)', async () => {
+  it('supports --sample (da, en, sw audition pack) and --only=<id> in --dry-run, and rejects unsupported languages (la, st)', async () => {
     const { execFileSync } = await import('node:child_process');
-    const daOut = execFileSync('bun', ['scripts/make-recordings.mjs', '--only=da', '--dry-run'], {
+    const sampleOut = execFileSync('bun', ['scripts/make-recordings.mjs', '--sample', '--dry-run', '--force'], {
+      encoding: 'utf8',
+      env: { ...process.env, ELEVENLABS_API_KEY_RAW: '', ELEVENLABS_API_KEY: '' },
+    });
+    expect(sampleOut).toContain('Selected prayers:   3');
+    expect(sampleOut).toContain('Total characters:   1036');
+
+    const daOut = execFileSync('bun', ['scripts/make-recordings.mjs', '--only=da', '--dry-run', '--force'], {
       encoding: 'utf8',
       env: { ...process.env, ELEVENLABS_API_KEY_RAW: '', ELEVENLABS_API_KEY: '' },
     });
     expect(daOut).toContain('Selected prayers:   1');
-    expect(daOut).toContain('Total characters:   325');
+    expect(daOut).toContain('Total characters:   356');
 
     expect(() =>
       execFileSync('bun', ['scripts/make-recordings.mjs', '--only=la', '--dry-run'], {

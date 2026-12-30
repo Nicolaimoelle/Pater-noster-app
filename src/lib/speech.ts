@@ -6,15 +6,18 @@ import {
   findActiveLineIndex,
   type PrayerSegmentLine,
   type RecordedLineTiming,
+  type RecordingKind,
   type RecordingMetadata,
 } from './recording-alignment';
+import type { UserVoiceRecording } from './user-recordings';
 
-export type SpeechSource = 'recording' | 'browser';
+export type SpeechSource = 'user-recording' | 'recording' | 'browser';
 
 export interface SpeakRequest {
   prayerId: string;
   lang: string;
   lines: readonly PrayerSegmentLine[];
+  userRecording?: UserVoiceRecording | null;
 }
 
 const metadataCache = new Map<string, Promise<RecordingMetadata>>();
@@ -83,12 +86,13 @@ export function pickVoice(voices: readonly SpeechSynthesisVoice[], lang: string)
 }
 
 /**
- * Plays prayer lines aloud when the user presses Listen.
+ * Plays prayer lines aloud when the user presses Listen or Device voice.
  *
- * Prefers a prepared MP3 + character-aligned JSON timing file when listed in
- * `RECORDINGS_MANIFEST` (lazy-loaded on click: 0 bytes downloaded on page load,
- * 0 network probes for unrecorded languages), syncing the gold line highlight via
- * `requestAnimationFrame` + `timeupdate`. Falls back seamlessly to browser Web Speech.
+ * Priority order:
+ * 1. User's own human voice saved locally in IndexedDB (`pn.human-audio.v1`).
+ * 2. Bundled human or studio MP3 + timing JSON listed in `RECORDINGS_MANIFEST`
+ *    (lazy-loaded on click: 0 bytes downloaded on page load, 0 network probes).
+ * 3. Device's built-in Web Speech (`window.speechSynthesis`).
  */
 export function useSpeech() {
   const supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -96,15 +100,27 @@ export function useSpeech() {
   const [active, setActive] = useState<number | null>(null);
   const [source, setSource] = useState<SpeechSource | null>(null);
   const [recordingReview, setRecordingReview] = useState<ReviewStatus | null>(null);
+  const [recordingKind, setRecordingKind] = useState<RecordingKind | null>(null);
+  const [recordingSpeaker, setRecordingSpeaker] = useState<string | null>(null);
+  const [recordingLicense, setRecordingLicense] = useState<string | null>(null);
 
   const run = useRef(0);
   const activeRef = useRef<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
   const rafRef = useRef<number | null>(null);
 
   const updateActive = useCallback((next: number | null) => {
     activeRef.current = next;
     setActive(next);
+  }, []);
+
+  const resetPlaybackMeta = useCallback(() => {
+    setSource(null);
+    setRecordingReview(null);
+    setRecordingKind(null);
+    setRecordingSpeaker(null);
+    setRecordingLicense(null);
   }, []);
 
   const cleanupAudio = useCallback(() => {
@@ -123,14 +139,26 @@ export function useSpeech() {
         // Ignore stubbed Audio implementations in non-browser environments.
       }
     }
+    if (objectUrlRef.current && typeof URL !== 'undefined') {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
     if (!supported) return () => cleanupAudio();
     const load = () => setVoices(window.speechSynthesis.getVoices());
-    load();
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+    if ('requestIdleCallback' in window) {
+      idleId = window.requestIdleCallback(load, { timeout: 1200 });
+    } else {
+      timerId = globalThis.setTimeout(load, 250) as unknown as number;
+    }
     window.speechSynthesis.addEventListener('voiceschanged', load);
     return () => {
+      if (idleId !== null && 'cancelIdleCallback' in window) window.cancelIdleCallback(idleId);
+      if (timerId !== null) globalThis.clearTimeout(timerId);
       window.speechSynthesis.removeEventListener('voiceschanged', load);
       window.speechSynthesis.cancel();
       cleanupAudio();
@@ -142,29 +170,29 @@ export function useSpeech() {
     cleanupAudio();
     if (supported) window.speechSynthesis.cancel();
     updateActive(null);
-    setSource(null);
-    setRecordingReview(null);
-  }, [supported, cleanupAudio, updateActive]);
+    resetPlaybackMeta();
+  }, [supported, cleanupAudio, updateActive, resetPlaybackMeta]);
 
   const speakBrowser = useCallback(
     (texts: readonly string[], lang: string, id: number, onDone?: () => void) => {
       if (!supported) {
         updateActive(null);
-        setSource(null);
-        setRecordingReview(null);
+        resetPlaybackMeta();
         return;
       }
       window.speechSynthesis.cancel();
       const voice = pickVoice(window.speechSynthesis.getVoices(), lang);
       setSource('browser');
       setRecordingReview(null);
+      setRecordingKind(null);
+      setRecordingSpeaker(null);
+      setRecordingLicense(null);
 
       const say = (i: number) => {
         if (run.current !== id) return;
         if (i >= texts.length) {
           updateActive(null);
-          setSource(null);
-          setRecordingReview(null);
+          resetPlaybackMeta();
           onDone?.();
           return;
         }
@@ -177,42 +205,33 @@ export function useSpeech() {
         u.onerror = () => {
           if (run.current !== id) return;
           updateActive(null);
-          setSource(null);
-          setRecordingReview(null);
+          resetPlaybackMeta();
         };
         window.speechSynthesis.speak(u);
       };
       say(0);
     },
-    [supported, updateActive],
+    [supported, updateActive, resetPlaybackMeta],
   );
 
-  const speak = useCallback(
-    (req: SpeakRequest, onDone?: () => void) => {
-      if (req.lines.length === 0) return;
-
-      cleanupAudio();
-      if (supported) window.speechSynthesis.cancel();
-      const id = ++run.current;
-
-      const texts = req.lines.map((l) => l.text);
-      const segments = req.lines.map((l) => l.segment);
-      const manifestEntry = getRecordingManifestEntry(req.prayerId);
-
-      if (!manifestEntry || typeof Audio === 'undefined') {
-        speakBrowser(texts, req.lang, id, onDone);
-        return;
-      }
-
-      updateActive(0);
-      setSource('recording');
-      setRecordingReview(manifestEntry.review);
-
-      const audio = new Audio(`/audio/${encodeURIComponent(req.prayerId)}.mp3`);
+  const playHtmlAudio = useCallback(
+    (opts: {
+      id: number;
+      src: string;
+      initialTimings: RecordedLineTiming[] | null;
+      loadTimings?: Promise<RecordingMetadata>;
+      segments: readonly SegmentId[];
+      texts: readonly string[];
+      lang: string;
+      allowFallbackToBrowser: boolean;
+      onDone?: () => void;
+    }) => {
+      const { id, src, segments, texts, lang, allowFallbackToBrowser, onDone } = opts;
+      const audio = new Audio(src);
       audio.preload = 'auto';
       audioRef.current = audio;
 
-      let alignedTimings: RecordedLineTiming[] | null = null;
+      let alignedTimings: RecordedLineTiming[] | null = opts.initialTimings;
       let fellBack = false;
 
       const fallbackOrReset = () => {
@@ -220,15 +239,15 @@ export function useSpeech() {
         fellBack = true;
         cleanupAudio();
         const canFallbackToBrowser =
+          allowFallbackToBrowser &&
           supported &&
           (window.speechSynthesis.getVoices().length === 0 ||
-            Boolean(pickVoice(window.speechSynthesis.getVoices(), req.lang)));
+            Boolean(pickVoice(window.speechSynthesis.getVoices(), lang)));
         if (canFallbackToBrowser) {
-          speakBrowser(texts, req.lang, id, onDone);
+          speakBrowser(texts, lang, id, onDone);
         } else {
           updateActive(null);
-          setSource(null);
-          setRecordingReview(null);
+          resetPlaybackMeta();
         }
       };
 
@@ -272,23 +291,25 @@ export function useSpeech() {
         if (run.current !== id) return;
         cleanupAudio();
         updateActive(null);
-        setSource(null);
-        setRecordingReview(null);
+        resetPlaybackMeta();
         onDone?.();
       });
       audio.addEventListener('error', fallbackOrReset);
 
-      // Start playback synchronously inside the user click gesture (required by iOS Safari)
-      // while loading the ~600-byte timing JSON in parallel.
-      loadRecordingMetadata(req.prayerId)
-        .then((meta) => {
-          if (run.current !== id || audioRef.current !== audio) return;
-          setRecordingReview(meta.review === 'reviewed' ? 'reviewed' : 'needs-review');
-          alignedTimings = alignRecordedTimingsToSegments(segments, meta.lines);
-          syncHighlight();
-          startRaf();
-        })
-        .catch(fallbackOrReset);
+      if (opts.loadTimings) {
+        opts.loadTimings
+          .then((meta) => {
+            if (run.current !== id || audioRef.current !== audio) return;
+            setRecordingReview(meta.review === 'reviewed' ? 'reviewed' : 'needs-review');
+            setRecordingKind(meta.kind === 'human' ? 'human' : 'ai');
+            if (meta.speaker) setRecordingSpeaker(meta.speaker);
+            if (meta.license) setRecordingLicense(meta.license);
+            alignedTimings = alignRecordedTimingsToSegments(segments, meta.lines);
+            syncHighlight();
+            startRaf();
+          })
+          .catch(fallbackOrReset);
+      }
 
       try {
         const playPromise = audio.play();
@@ -299,7 +320,70 @@ export function useSpeech() {
         fallbackOrReset();
       }
     },
-    [supported, cleanupAudio, speakBrowser, updateActive],
+    [supported, cleanupAudio, speakBrowser, updateActive, resetPlaybackMeta],
+  );
+
+  const speak = useCallback(
+    (req: SpeakRequest, onDone?: () => void) => {
+      if (req.lines.length === 0) return;
+
+      cleanupAudio();
+      if (supported) window.speechSynthesis.cancel();
+      const id = ++run.current;
+
+      const texts = req.lines.map((l) => l.text);
+      const segments = req.lines.map((l) => l.segment);
+
+      // 1. User's own locally recorded human voice (`pn.human-audio.v1`).
+      if (req.userRecording && typeof Audio !== 'undefined' && typeof URL !== 'undefined') {
+        const blobUrl = URL.createObjectURL(req.userRecording.blob);
+        objectUrlRef.current = blobUrl;
+        updateActive(0);
+        setSource('user-recording');
+        setRecordingReview('reviewed');
+        setRecordingKind('human');
+        setRecordingSpeaker(null);
+        setRecordingLicense(null);
+        playHtmlAudio({
+          id,
+          src: blobUrl,
+          initialTimings: alignRecordedTimingsToSegments(segments, req.userRecording.lines),
+          segments,
+          texts,
+          lang: req.lang,
+          allowFallbackToBrowser: false,
+          onDone,
+        });
+        return;
+      }
+
+      // 2. Bundled human or studio MP3 recording in `RECORDINGS_MANIFEST`.
+      const manifestEntry = getRecordingManifestEntry(req.prayerId);
+      if (manifestEntry && typeof Audio !== 'undefined') {
+        updateActive(0);
+        setSource('recording');
+        setRecordingReview(manifestEntry.review);
+        setRecordingKind(manifestEntry.kind === 'human' ? 'human' : 'ai');
+        setRecordingSpeaker(manifestEntry.speaker ?? null);
+        setRecordingLicense(manifestEntry.license ?? null);
+        playHtmlAudio({
+          id,
+          src: `/audio/${encodeURIComponent(req.prayerId)}.mp3`,
+          initialTimings: null,
+          loadTimings: loadRecordingMetadata(req.prayerId),
+          segments,
+          texts,
+          lang: req.lang,
+          allowFallbackToBrowser: true,
+          onDone,
+        });
+        return;
+      }
+
+      // 3. Honest fallback: browser Web Speech (`Device voice`).
+      speakBrowser(texts, req.lang, id, onDone);
+    },
+    [supported, cleanupAudio, playHtmlAudio, speakBrowser, updateActive],
   );
 
   const hasVoice = useCallback((lang: string) => Boolean(pickVoice(voices, lang)), [voices]);
@@ -311,6 +395,9 @@ export function useSpeech() {
     active,
     source,
     recordingReview,
+    recordingKind,
+    recordingSpeaker,
+    recordingLicense,
     hasVoice,
     voicesLoaded: voices.length > 0,
   };
