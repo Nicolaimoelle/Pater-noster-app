@@ -1,6 +1,6 @@
 # Agent notes for Pater-noster-app
 
-- The home screen is a globe of the nations. Tapping a nation opens that nation's prepared Our Father content. Keep the globe lightweight (SVG + d3-geo orthographic projection, no WebGL) and lazy-loaded, so the prayer itself is never blocked by the map.
+- The home screen is a globe of the nations. Tapping a nation opens that nation's prepared Our Father content. Keep the globe lightweight (d3-geo orthographic projection drawn on a 2D canvas, static CSS layers for ocean/light, no WebGL) and lazy-loaded, so the prayer itself is never blocked by the map. SVG paths were measured too slow to redraw every frame on a throttled phone; the idle drift waits until the page has settled and runs at ~30fps.
 - Every country must also be reachable from the searchable nation list. Small countries are missing from the low-resolution map, and the list is the keyboard and screen-reader path.
 - Prayer texts live in `src/data/prayers.ts`, aligned line-by-line to the canonical segments in `src/data/segments.ts` so plain-English meanings line up across languages. Never invent or machine-translate a prayer text. If a language has no verified text, the country falls back to English and says so honestly.
 - Every text carries a `review` status. Only Nicolai (or a native speaker he trusts) can mark a text as `reviewed`.

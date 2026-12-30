@@ -1,0 +1,23 @@
+# Cloudflare Workers static assets headers. Rules run in byte order of the
+# pattern; each header is set by exactly one rule to avoid joined values.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Vite fingerprints everything in /assets, so it can be cached for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Recordings are regenerated in place, so revalidate daily.
+/audio/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# Shared prayer data: any site (such as OpenChurch) may read it.
+/data/our-father.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/data/world-110m.json
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
