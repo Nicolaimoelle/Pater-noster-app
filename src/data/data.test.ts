@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { SEGMENTS } from './segments';
+import { PRAYERS } from './prayers';
+import { COUNTRIES, NATION_LANGUAGES, flagEmoji, getNationContent, guessCountry } from './nations';
+
+describe('prayer texts', () => {
+  it('have unique ids', () => {
+    const ids = PRAYERS.map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it.each(PRAYERS.map((p) => [p.id, p] as const))('%s has every required line, and nothing extra', (_id, p) => {
+    for (const s of SEGMENTS) {
+      if (s.required) expect(p.lines[s.id]?.trim(), `${p.id}.${s.id}`).toBeTruthy();
+    }
+    const known = new Set(SEGMENTS.map((s) => s.id));
+    for (const k of Object.keys(p.lines)) expect(known.has(k as never)).toBe(true);
+  });
+
+  it('are never marked reviewed without a person checking them', () => {
+    // Change this list only when Nicolai or a trusted native speaker has checked a text.
+    const reviewedByPerson: string[] = [];
+    for (const p of PRAYERS) {
+      expect(p.review === 'reviewed').toBe(reviewedByPerson.includes(p.id));
+    }
+  });
+});
+
+describe('nations', () => {
+  it('only point at prayer texts that exist', () => {
+    const ids = new Set(PRAYERS.map((p) => p.id));
+    for (const [a2, langs] of Object.entries(NATION_LANGUAGES)) {
+      expect(langs.length, a2).toBeGreaterThan(0);
+      for (const l of langs) expect(ids.has(l), `${a2} → ${l}`).toBe(true);
+    }
+  });
+
+  it('only use real country codes', () => {
+    const codes = new Set(COUNTRIES.map((c) => c.a2));
+    for (const a2 of Object.keys(NATION_LANGUAGES)) expect(codes.has(a2), a2).toBe(true);
+  });
+
+  it('every country on the map can be opened', () => {
+    const topo = JSON.parse(readFileSync('public/data/world-110m.json', 'utf8'));
+    const mapCodes: string[] = topo.objects.countries.geometries.map((g: { properties: { a2?: string } }) => g.properties.a2).filter(Boolean);
+    expect(mapCodes.length).toBeGreaterThan(170);
+    for (const a2 of mapCodes) expect(getNationContent(a2), a2).toBeDefined();
+  });
+
+  it('falls back to English honestly', () => {
+    const c = getNationContent('MN');
+    expect(c?.usingFallback).toBe(true);
+    expect(c?.prayers[0].id).toBe('en');
+    expect(getNationContent('DK')?.usingFallback).toBe(false);
+  });
+
+  it('makes flags and guesses the home country', () => {
+    expect(flagEmoji('DK')).toBe('🇩🇰');
+    expect(guessCountry(['da-DK', 'en'])).toBe('DK');
+    expect(guessCountry(['zh-Hant-TW'])).toBe('TW');
+    expect(guessCountry(['en'])).toBeUndefined();
+  });
+});
