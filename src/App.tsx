@@ -12,6 +12,7 @@ const fromHash = () => parseCountryFromHash(window.location.hash);
 
 export default function App() {
   const [selected, setSelected] = useState<string | undefined>(fromHash);
+  const [userPicked, setUserPicked] = useState(false);
   const { counts, pray } = useCounts();
   const home = useMemo(() => guessCountry(navigator.languages ?? [navigator.language]), []);
   const church = useMemo(() => parseChurchGreeting(window.location.search, window.location.hash), []);
@@ -19,12 +20,16 @@ export default function App() {
   const nationsPrayed = Object.keys(counts.byNation).length;
 
   const select = useCallback((a2: string) => {
+    setUserPicked(true);
     setSelected(a2);
     history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${a2}`);
   }, []);
 
   useEffect(() => {
-    const onHash = () => setSelected(fromHash());
+    const onHash = () => {
+      setUserPicked(true);
+      setSelected(fromHash());
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -95,6 +100,7 @@ export default function App() {
               key={content.country.a2}
               content={content}
               prayedHere={counts.byNation[content.country.a2] ?? 0}
+              revealOnMount={userPicked}
               onPray={() => {
                 const next = pray(content.country.a2);
                 return { total: next.total, here: next.byNation[content.country.a2] };

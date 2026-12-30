@@ -723,6 +723,22 @@ input {
   background: hsl(40 40% 96% / 0.12);
 }
 
+.btn--listen {
+  color: var(--gold-bright);
+  background: hsl(42 78% 62% / 0.12);
+  box-shadow: 0 0 0 1px hsl(42 78% 62% / 0.36) inset;
+}
+
+.btn--listen:hover:not(:disabled) {
+  background: hsl(42 78% 62% / 0.2);
+}
+
+.btn--sm {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--step--1);
+}
+
 .btn__icon {
   font-size: 0.75em;
 }
@@ -749,6 +765,85 @@ input {
     transform: scale(9);
     opacity: 0;
   }
+}
+
+/* ---------- Human voice recorder ---------- */
+
+.recorder {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-md);
+  background: hsl(222 40% 6% / 0.5);
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
+
+.recorder__prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.recorder__mic {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+.recorder__caption {
+  flex: 1 1 14rem;
+  margin: 0;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.recorder__live,
+.recorder__saved {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.recorder__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--step--1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-bright);
+}
+
+.recorder__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gold-bright);
+  box-shadow: 0 0 10px hsl(45 96% 72% / 0.75);
+  animation: rec-pulse 1.4s var(--ease) infinite alternate;
+}
+
+@keyframes rec-pulse {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.recorder__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.recorder__error {
+  margin: var(--space-3) 0 0;
+  font-size: var(--step--1);
+  color: var(--gold-bright);
 }
 
 .thanks {

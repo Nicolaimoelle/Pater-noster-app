@@ -1,0 +1,61 @@
+{
+  "id": "mk",
+  "lang": "mk-MK",
+  "kind": "ai",
+  "voiceId": "nPczCjzI2devNBz1zQrb",
+  "modelId": "eleven_v4",
+  "review": "needs-review",
+  "generatedAt": "2026-12-30T14:35:35.340Z",
+  "lines": [
+    {
+      "segment": "address",
+      "start": 0.16,
+      "end": 2.52
+    },
+    {
+      "segment": "name",
+      "start": 2.8,
+      "end": 4.52
+    },
+    {
+      "segment": "kingdom",
+      "start": 4.8,
+      "end": 6.52
+    },
+    {
+      "segment": "will",
+      "start": 6.8,
+      "end": 10.84
+    },
+    {
+      "segment": "bread",
+      "start": 11.2,
+      "end": 13.28
+    },
+    {
+      "segment": "forgive",
+      "start": 13.76,
+      "end": 18.68
+    },
+    {
+      "segment": "temptation",
+      "start": 19.04,
+      "end": 21.12
+    },
+    {
+      "segment": "deliver",
+      "start": 21.2,
+      "end": 23.12
+    },
+    {
+      "segment": "doxology",
+      "start": 23.2,
+      "end": 28.08
+    },
+    {
+      "segment": "amen",
+      "start": 28.16,
+      "end": 28.72
+    }
+  ]
+}

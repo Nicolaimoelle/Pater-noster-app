@@ -1,0 +1,21 @@
+{
+  "id": "la",
+  "lang": "la",
+  "kind": "human",
+  "speaker": "Geremia (spoken Ecclesiastical Latin)",
+  "source": "https://commons.wikimedia.org/wiki/File:Pater_noster.ogg",
+  "license": "Public domain",
+  "review": "needs-review",
+  "generatedAt": "2026-12-30T14:11:00.000Z",
+  "lines": [
+    { "segment": "address", "start": 0.05, "end": 1.68 },
+    { "segment": "name", "start": 1.7, "end": 2.94 },
+    { "segment": "kingdom", "start": 3.28, "end": 4.47 },
+    { "segment": "will", "start": 4.59, "end": 7.35 },
+    { "segment": "bread", "start": 7.93, "end": 10.07 },
+    { "segment": "forgive", "start": 10.38, "end": 14.47 },
+    { "segment": "temptation", "start": 14.91, "end": 16.74 },
+    { "segment": "deliver", "start": 17.07, "end": 18.47 },
+    { "segment": "amen", "start": 18.97, "end": 19.32 }
+  ]
+}

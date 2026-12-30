@@ -18,11 +18,17 @@ export interface RecordedLineTiming {
   end: number;
 }
 
+export type RecordingKind = 'human' | 'ai';
+
 export interface RecordingMetadata {
   id: string;
   lang: string;
-  voiceId: string;
-  modelId: string;
+  kind?: RecordingKind;
+  voiceId?: string;
+  modelId?: string;
+  speaker?: string;
+  source?: string;
+  license?: string;
   review: ReviewStatus;
   generatedAt: string;
   lines: RecordedLineTiming[];
@@ -94,21 +100,44 @@ export function resolveElevenLabsLanguageCode(prayer: { id: string; lang: string
   return LANGUAGE_CODE_OVERRIDES[primary] ?? primary;
 }
 
+export const DEFAULT_PRAYER_AUDIO_TAG = '[softly, reverently]';
+
+export interface PromptOptions {
+  lineBreak?: string;
+  /**
+   * Optional ElevenLabs v4 expressive audio tag placed before line 1
+   * (e.g. `[calmly, reverently, unhurried]`).
+   */
+  audioTag?: string;
+}
+
 /**
- * Joins ordered prayer segment lines with single newlines (`\n`) so ElevenLabs
- * reads with natural line-break pacing while preserving deterministic character spans.
+ * Joins ordered prayer segment lines with newlines (`\n` by default, or `\n\n`
+ * for contemplative breathing pauses) and an optional leading Eleven v4 `[audio tag]`
+ * while preserving deterministic Unicode code-point spans for each spoken line.
  */
-export function buildRecordingPrompt(lines: readonly PrayerSegmentLine[]): {
+export function buildRecordingPrompt(
+  lines: readonly PrayerSegmentLine[],
+  options?: PromptOptions,
+): {
   text: string;
   spans: PromptLineSpan[];
 } {
   if (lines.length === 0) {
     throw new Error('Cannot build a recording prompt from zero prayer lines.');
   }
+  const lineBreak = options?.lineBreak ?? '\n';
+  const breakLen = Array.from(lineBreak).length;
+  const cleanTag = options?.audioTag?.trim() ?? '';
 
   const parts: string[] = [];
   const spans: PromptLineSpan[] = [];
   let offset = 0;
+
+  if (cleanTag) {
+    parts.push(cleanTag, lineBreak);
+    offset += Array.from(cleanTag).length + breakLen;
+  }
 
   lines.forEach((entry, idx) => {
     const clean = entry.text.replace(/\s*\n+\s*/g, ' ').trim();
@@ -116,8 +145,8 @@ export function buildRecordingPrompt(lines: readonly PrayerSegmentLine[]): {
       throw new Error(`Segment "${entry.segment}" has empty text.`);
     }
     if (idx > 0) {
-      parts.push('\n');
-      offset += 1;
+      parts.push(lineBreak);
+      offset += breakLen;
     }
     const len = Array.from(clean).length;
     spans.push({
@@ -213,9 +242,54 @@ function sliceTiming(bucket: readonly TimedChar[], prevEnd: number): { start: nu
 }
 
 /**
+ * Strips an optional leading Eleven v4 `[audio tag]` (and following whitespace/newlines)
+ * from character-level alignment tokens. Handles both ElevenLabs response modes:
+ * - `alignment` where `[calmly, reverently, unhurried]\n\n` is included in `characters`
+ * - `normalized_alignment` where the bracketed tag was already stripped before line 1.
+ */
+function stripLeadingAudioTag(timed: readonly TimedChar[], audioTag?: string): TimedChar[] {
+  const cleanTag = audioTag?.trim();
+  if (!cleanTag) return [...timed];
+
+  let startIdx = 0;
+  while (startIdx < timed.length && isWhitespace(timed[startIdx].ch)) {
+    startIdx++;
+  }
+
+  if (startIdx < timed.length && timed[startIdx].ch === '[') {
+    const maxLook = Math.min(timed.length, startIdx + Array.from(cleanTag).length + 16);
+    let closeIdx = -1;
+    for (let i = startIdx + 1; i < maxLook; i++) {
+      if (timed[i].ch === ']') {
+        closeIdx = i;
+        break;
+      }
+    }
+    if (closeIdx !== -1) {
+      const candidate = timed
+        .slice(startIdx, closeIdx + 1)
+        .map((t) => t.ch)
+        .join('')
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+      const expected = cleanTag.replace(/\s+/g, ' ').toLowerCase();
+      if (candidate === expected) {
+        startIdx = closeIdx + 1;
+        while (startIdx < timed.length && isWhitespace(timed[startIdx].ch)) {
+          startIdx++;
+        }
+      }
+    }
+  }
+
+  return timed.slice(startIdx);
+}
+
+/**
  * Aligns ordered prayer lines against ElevenLabs character-level timestamps.
  *
- * Handles three real-world ElevenLabs response patterns cleanly:
+ * Handles three real-world ElevenLabs response patterns cleanly (with or without
+ * a leading Eleven v4 `[audio tag]` prefix):
  * 1. Newline-delimited buckets (immune to NFC/NFD, Arabic diacritics, or quote normalization inside a line).
  * 2. Exact Unicode code-point span match against `buildRecordingPrompt(lines).text`.
  * 3. Monotonic normalized character matching when ElevenLabs returns normalized text without newline delimiters.
@@ -223,20 +297,29 @@ function sliceTiming(bucket: readonly TimedChar[], prevEnd: number): { start: nu
 export function alignPrayerLines(
   lines: readonly PrayerSegmentLine[],
   alignment: CharacterAlignment,
+  options?: PromptOptions,
 ): RecordedLineTiming[] {
-  const { text: promptText, spans } = buildRecordingPrompt(lines);
-  const timed = toTimedChars(alignment);
+  // Build spoken spans without the non-spoken `[audioTag]` prefix, and strip any
+  // leading `[audioTag]\n\n` from `timed` so both tag-kept and tag-stripped API
+  // payloads align identically to line 1..N.
+  const { text: promptText, spans } = buildRecordingPrompt(lines, { lineBreak: options?.lineBreak });
+  const timed = stripLeadingAudioTag(toTimedChars(alignment), options?.audioTag);
 
   let buckets: TimedChar[][] | null = null;
 
-  // Strategy 1: Split directly on the '\n' line separators we inserted between segments.
+  // Strategy 1: Split directly on '\n' line separators (collapsing consecutive '\n\n' pauses).
   const newlineSplit: TimedChar[][] = [[]];
   for (const item of timed) {
     if (item.ch === '\n') {
-      newlineSplit.push([]);
+      if (newlineSplit[newlineSplit.length - 1].length > 0) {
+        newlineSplit.push([]);
+      }
     } else if (item.ch !== '\r') {
       newlineSplit[newlineSplit.length - 1].push(item);
     }
+  }
+  if (newlineSplit.length > 1 && newlineSplit[newlineSplit.length - 1].length === 0) {
+    newlineSplit.pop();
   }
   if (newlineSplit.length === spans.length && newlineSplit.every((b) => b.length > 0)) {
     buckets = newlineSplit;
