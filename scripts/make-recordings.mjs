@@ -201,11 +201,15 @@ async function main() {
         throw new Error(`Unknown prayer id "${id}". Known ids: ${Array.from(knownIds).join(', ')}`);
       }
       if (ELEVENLABS_UNSUPPORTED_IDS.has(id)) {
-        throw new Error(`Prayer "${id}" (Latin) is not supported by ElevenLabs and stays on browser speech.`);
+        const p = PRAYERS.find((x) => x.id === id);
+        throw new Error(
+          `Prayer "${id}" (${p?.english ?? id}) is not supported by ElevenLabs Eleven v4 and stays on browser speech.`,
+        );
       }
     }
   }
 
+  const skippedPrayers = PRAYERS.filter((p) => ELEVENLABS_UNSUPPORTED_IDS.has(p.id));
   const onlySet = opts.only ? new Set(opts.only) : null;
   const targets = PRAYERS.filter((p) => !ELEVENLABS_UNSUPPORTED_IDS.has(p.id) && (!onlySet || onlySet.has(p.id)));
 
@@ -228,22 +232,21 @@ async function main() {
 
   if (opts.dryRun) {
     console.log(`ElevenLabs recording dry run (model: ${opts.modelId}, voice: ${opts.voiceId}, format: ${opts.outputFormat})`);
-    console.log('Skipping unsupported prayers: la (Latin)\n');
+    console.log(
+      `Skipping ${skippedPrayers.length} unsupported ElevenLabs prayer(s): ${skippedPrayers.map((p) => `${p.id} (${p.english})`).join(', ')}\n`,
+    );
     for (const item of plan) {
       const status = item.exists && !opts.force ? 'skip (exists)' : item.exists ? 'regenerate (--force)' : 'pending';
       console.log(
         `  ${item.prayer.id.padEnd(8)} el=${item.languageCode.padEnd(4)} lines=${String(item.lines.length).padStart(2)} chars=${String(item.chars).padStart(4)}  [${status}]  ${item.prayer.english}`,
       );
     }
-    // Standard ElevenLabs credit usage on Eleven v4 / Multilingual v2 is 1 credit per character.
-    // Standard overage/API rate spans ~$0.12 (Scale) to ~$0.30 (Starter/Creator) per 1,000 characters,
-    // and <10,000 chars fits completely within the Free (10k credits/mo) or Starter ($5/mo, 30k credits) quota.
     const lowUsd = ((pendingChars / 1000) * 0.12).toFixed(2);
     const highUsd = ((pendingChars / 1000) * 0.3).toFixed(2);
     console.log(`\nSelected prayers:   ${plan.length} (${pending.length} to generate, ${plan.length - pending.length} already on disk)`);
     console.log(`Total characters:   ${totalCharsAll} (${pendingChars} to send now, = ${pendingChars} credits on ${opts.modelId})`);
     console.log(
-      `Estimated API cost: $${lowUsd}–$${highUsd} USD equivalent (fits within a single 10,000-credit monthly Free/Starter quota).`,
+      `Estimated API cost: $${lowUsd}–$${highUsd} USD equivalent (fits comfortably inside Starter 30k–40k credits).`,
     );
     return;
   }
@@ -256,10 +259,10 @@ async function main() {
     return;
   }
 
-  const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
+  const apiKey = process.env.ELEVENLABS_API_KEY_RAW?.trim() || process.env.ELEVENLABS_API_KEY?.trim();
   if (!apiKey) {
     console.error(
-      'Missing ELEVENLABS_API_KEY. Set it in your environment and run again:\n  ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs\n(Or run with --dry-run to preview character counts and cost without a key.)',
+      'Missing ELEVENLABS_API_KEY (or ELEVENLABS_API_KEY_RAW). Set it in your environment and run again:\n  ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs\n(Or run with --dry-run to preview character counts and cost without a key.)',
     );
     process.exit(1);
   }

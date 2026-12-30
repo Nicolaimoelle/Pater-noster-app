@@ -2,26 +2,25 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import NationPanel from './components/NationPanel';
 import NationSearch from './components/NationSearch';
 import { flagEmoji, getCountry, getNationContent, guessCountry, hasOwnLanguage } from './data/nations';
+import { parseChurchGreeting, parseCountryFromHash } from './lib/church';
 import { useCounts } from './lib/counts';
 
 // The globe loads after the first paint so the prayer is never waiting on the map.
 const Globe = lazy(() => import('./components/Globe'));
 
-const fromHash = () => {
-  const h = window.location.hash.replace('#', '').toUpperCase();
-  return getCountry(h) ? h : undefined;
-};
+const fromHash = () => parseCountryFromHash(window.location.hash);
 
 export default function App() {
   const [selected, setSelected] = useState<string | undefined>(fromHash);
   const { counts, pray } = useCounts();
   const home = useMemo(() => guessCountry(navigator.languages ?? [navigator.language]), []);
+  const church = useMemo(() => parseChurchGreeting(window.location.search, window.location.hash), []);
   const content = selected ? getNationContent(selected) : undefined;
   const nationsPrayed = Object.keys(counts.byNation).length;
 
   const select = useCallback((a2: string) => {
     setSelected(a2);
-    history.replaceState(null, '', `#${a2}`);
+    history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${a2}`);
   }, []);
 
   useEffect(() => {
@@ -40,7 +39,15 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
-        <a className="brand" href="#" onClick={(e) => (e.preventDefault(), setSelected(undefined), history.replaceState(null, '', ' '))}>
+        <a
+          className="brand"
+          href="#"
+          onClick={(e) => {
+            e.preventDefault();
+            setSelected(undefined);
+            history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+          }}
+        >
           <span className="brand__mark" aria-hidden="true" />
           Pater Noster
         </a>
@@ -57,6 +64,7 @@ export default function App() {
       <main className="stage">
         <section className="world" aria-labelledby="title">
           <div className="world__intro">
+            {church && <p className="world__church">Praying with {church}</p>}
             <h1 id="title" className="title">
               Pray the Our Father with the whole world
             </h1>

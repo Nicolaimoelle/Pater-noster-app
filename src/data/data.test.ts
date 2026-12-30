@@ -73,4 +73,10 @@ describe('nations', () => {
     expect(guessCountry(['zh-Hant-TW'])).toBe('TW');
     expect(guessCountry(['en'])).toBeUndefined();
   });
+
+  it('keeps public/data/our-father.json in sync with prayers and nation mappings', () => {
+    const shared = JSON.parse(readFileSync('public/data/our-father.json', 'utf8'));
+    expect(shared.prayers.map((p: { id: string }) => p.id)).toEqual(PRAYERS.map((p) => p.id));
+    expect(shared.nations).toEqual(NATION_LANGUAGES);
+  });
 });
