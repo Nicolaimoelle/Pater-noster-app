@@ -31,7 +31,7 @@ Pressing **Listen** plays a prepared MP3 with synced gold line-by-line highlight
 ```bash
 bun scripts/make-recordings.mjs --dry-run                      # preview character count & cost (no key needed)
 ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --only=da  # record one language
-ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs            # record all 68 supported languages (skips existing)
+ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs            # record all 71 supported languages (skips existing)
 ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --force    # regenerate existing files
 ```
 
