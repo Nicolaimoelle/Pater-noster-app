@@ -402,3 +402,296 @@ export function useSpeech() {
     voicesLoaded: voices.length > 0,
   };
 }
+
+export type EchoSpeed = 0.75 | 1;
+
+export interface SingleLineEchoRequest {
+  prayerId: string;
+  lang: string;
+  lineIndex: number;
+  text: string;
+  allSegments: readonly SegmentId[];
+  speed: EchoSpeed;
+  userRecording?: UserVoiceRecording | null;
+}
+
+export function applyPitchPreservingRate(
+  audio: HTMLAudioElement & { mozPreservesPitch?: boolean; webkitPreservesPitch?: boolean },
+  speed: EchoSpeed,
+): void {
+  audio.playbackRate = speed;
+  audio.preservesPitch = true;
+  if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true;
+  if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true;
+}
+
+/**
+ * Plays a single prayer petition `[line.start .. line.end]` with `0.75× Slow`
+ * or `1.0× Normal` pitch-preserved speed, pausing automatically at `line.end`
+ * (or falling back to single-line Web Speech when no recording exists).
+ */
+export function useSingleLineEcho() {
+  const supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const [activeLineIndex, setActiveLineIndex] = useState<number | null>(null);
+
+  const runRef = useRef(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioSrcKeyRef = useRef<string | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  const clearTimers = useCallback(() => {
+    if (rafRef.current !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (timerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const disposeAudio = useCallback(() => {
+    clearTimers();
+    const audio = audioRef.current;
+    if (audio) {
+      audioRef.current = null;
+      audioSrcKeyRef.current = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      try {
+        audio.load();
+      } catch {
+        // Ignore stubbed Audio implementations.
+      }
+    }
+    if (objectUrlRef.current && typeof URL !== 'undefined') {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+  }, [clearTimers]);
+
+  const stopEcho = useCallback(() => {
+    runRef.current++;
+    clearTimers();
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+    if (supported) {
+      window.speechSynthesis.cancel();
+    }
+    setActiveLineIndex(null);
+  }, [supported, clearTimers]);
+
+  useEffect(() => {
+    return () => {
+      runRef.current++;
+      if (supported) window.speechSynthesis.cancel();
+      disposeAudio();
+    };
+  }, [supported, disposeAudio]);
+
+  const speakSingleLineBrowser = useCallback(
+    (req: SingleLineEchoRequest, id: number, onDone?: () => void) => {
+      if (!supported) {
+        setActiveLineIndex(null);
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const voice = pickVoice(window.speechSynthesis.getVoices(), req.lang);
+      const u = new SpeechSynthesisUtterance(req.text);
+      u.lang = voice?.lang ?? req.lang;
+      if (voice) u.voice = voice;
+      u.rate = req.speed === 0.75 ? 0.62 : 0.84;
+      u.onend = () => {
+        if (runRef.current !== id) return;
+        setActiveLineIndex(null);
+        onDone?.();
+      };
+      u.onerror = () => {
+        if (runRef.current !== id) return;
+        setActiveLineIndex(null);
+      };
+      window.speechSynthesis.speak(u);
+    },
+    [supported],
+  );
+
+  const echoLine = useCallback(
+    (req: SingleLineEchoRequest, onDone?: () => void) => {
+      clearTimers();
+      if (supported) window.speechSynthesis.cancel();
+      const id = ++runRef.current;
+      setActiveLineIndex(req.lineIndex);
+
+      const playSegmentSlice = (src: string, srcKey: string, timing: RecordedLineTiming, allowFallback: boolean) => {
+        if (runRef.current !== id) return;
+        if (timing.end - timing.start < 0.04) {
+          if (allowFallback) speakSingleLineBrowser(req, id, onDone);
+          else setActiveLineIndex(null);
+          return;
+        }
+
+        let audio = audioRef.current;
+        if (!audio || audioSrcKeyRef.current !== srcKey) {
+          disposeAudio();
+          audio = new Audio(src);
+          audio.preload = 'auto';
+          audioRef.current = audio;
+          audioSrcKeyRef.current = srcKey;
+        } else {
+          audio.pause();
+        }
+
+        const el = audio;
+        let finished = false;
+
+        const finishSlice = () => {
+          if (finished || runRef.current !== id) return;
+          finished = true;
+          clearTimers();
+          el.removeEventListener('timeupdate', checkStop);
+          el.removeEventListener('ended', finishSlice);
+          el.pause();
+          setActiveLineIndex(null);
+          onDone?.();
+        };
+
+        const fallback = () => {
+          if (finished || runRef.current !== id) return;
+          finished = true;
+          clearTimers();
+          el.removeEventListener('timeupdate', checkStop);
+          el.removeEventListener('ended', finishSlice);
+          if (allowFallback) {
+            speakSingleLineBrowser(req, id, onDone);
+          } else {
+            setActiveLineIndex(null);
+          }
+        };
+
+        const checkStop = () => {
+          if (runRef.current !== id || finished) return;
+          if (el.currentTime >= timing.end - 0.015) {
+            finishSlice();
+          }
+        };
+
+        const tick = () => {
+          if (runRef.current !== id || finished) return;
+          if (el.currentTime >= timing.end - 0.015 || el.ended) {
+            finishSlice();
+            return;
+          }
+          if (!el.paused) {
+            rafRef.current = window.requestAnimationFrame(tick);
+          }
+        };
+
+        const beginPlayback = () => {
+          if (runRef.current !== id || finished) return;
+          try {
+            applyPitchPreservingRate(el, req.speed);
+            el.currentTime = Math.max(0, timing.start);
+          } catch {
+            fallback();
+            return;
+          }
+
+          el.addEventListener('timeupdate', checkStop);
+          el.addEventListener('ended', finishSlice);
+
+          const expectedMs = Math.ceil(((timing.end - timing.start) / req.speed) * 1000) + 280;
+          timerRef.current = window.setTimeout(finishSlice, expectedMs);
+
+          try {
+            const p = el.play();
+            if (p && typeof p.then === 'function') {
+              p.then(() => {
+                if (runRef.current !== id || finished) return;
+                applyPitchPreservingRate(el, req.speed);
+                rafRef.current = window.requestAnimationFrame(tick);
+              }).catch(fallback);
+            } else {
+              rafRef.current = window.requestAnimationFrame(tick);
+            }
+          } catch {
+            fallback();
+          }
+        };
+
+        if (el.readyState >= 1) {
+          beginPlayback();
+        } else {
+          const onLoaded = () => {
+            el.removeEventListener('loadedmetadata', onLoaded);
+            el.removeEventListener('error', onErr);
+            beginPlayback();
+          };
+          const onErr = () => {
+            el.removeEventListener('loadedmetadata', onLoaded);
+            el.removeEventListener('error', onErr);
+            fallback();
+          };
+          el.addEventListener('loadedmetadata', onLoaded);
+          el.addEventListener('error', onErr);
+          el.load();
+        }
+      };
+
+      // 1. User's locally recorded human voice
+      if (req.userRecording && typeof Audio !== 'undefined' && typeof URL !== 'undefined') {
+        const aligned = alignRecordedTimingsToSegments(req.allSegments, req.userRecording.lines);
+        const timing = aligned[req.lineIndex];
+        if (timing) {
+          const srcKey = `user:${req.prayerId}:${req.userRecording.createdAt}`;
+          let blobUrl = objectUrlRef.current;
+          if (!blobUrl || audioSrcKeyRef.current !== srcKey) {
+            disposeAudio();
+            blobUrl = URL.createObjectURL(req.userRecording.blob);
+            objectUrlRef.current = blobUrl;
+          }
+          playSegmentSlice(blobUrl, srcKey, timing, false);
+          return;
+        }
+      }
+
+      // 2. Bundled human / studio recording in `RECORDINGS_MANIFEST`
+      const manifestEntry = getRecordingManifestEntry(req.prayerId);
+      if (manifestEntry && typeof Audio !== 'undefined') {
+        loadRecordingMetadata(req.prayerId)
+          .then((meta) => {
+            if (runRef.current !== id) return;
+            const aligned = alignRecordedTimingsToSegments(req.allSegments, meta.lines);
+            const timing = aligned[req.lineIndex];
+            if (!timing) {
+              speakSingleLineBrowser(req, id, onDone);
+              return;
+            }
+            playSegmentSlice(
+              `/audio/${encodeURIComponent(req.prayerId)}.mp3`,
+              `manifest:${req.prayerId}`,
+              timing,
+              true,
+            );
+          })
+          .catch(() => {
+            if (runRef.current === id) speakSingleLineBrowser(req, id, onDone);
+          });
+        return;
+      }
+
+      // 3. Fallback: single-line Web Speech
+      speakSingleLineBrowser(req, id, onDone);
+    },
+    [supported, clearTimers, disposeAudio, speakSingleLineBrowser],
+  );
+
+  return {
+    activeLineIndex,
+    echoLine,
+    stopEcho,
+  };
+}
+
