@@ -15,6 +15,14 @@ bun run test     # data and logic tests
 bun run build    # production build into dist/
 ```
 
+## Live site
+
+https://paternoster.nicolaimoelgaard.workers.dev — Cloudflare Workers static assets (free tier), Worker name `paternoster`.
+
+- Redeploy: `bun run deploy` (builds, then `cf deploy ./dist`). It needs Cloudflare sign-in once: `npx cf auth login` on your own computer, or a `CLOUDFLARE_API_TOKEN` with "Workers Scripts: Edit" in CI.
+- Settings: `cloudflare.config.ts` (name, compatibility date, logs and traces on).
+- Headers: `public/_headers` (year-long cache for fingerprinted `/assets/*`; `/data/our-father.json` is readable by any site through `Access-Control-Allow-Origin: *`).
+
 ## How it is built
 
 - Vite + React + TypeScript, plain CSS with shared design tokens (`src/styles/tokens.css`).

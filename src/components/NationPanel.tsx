@@ -68,7 +68,9 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
   const amen = () => {
     speech.stop();
     const { total, here } = onPray();
-    setGlow((g) => g + 1);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setGlow((g) => (g >= 1_000_000 ? 1 : g + 1));
+    }
     if ('vibrate' in navigator) navigator.vibrate?.(12);
     setThanks(
       here === 1
@@ -172,7 +174,14 @@ export default function NationPanel({ content, prayedHere, onPray }: Props) {
           {listening ? 'Stop' : 'Listen'}
         </button>
         <button type="button" className="btn btn--primary" onClick={amen}>
-          <span key={glow} className={glow ? 'btn__ripple' : undefined} aria-hidden="true" />
+          {glow > 0 && (
+            <span
+              key={glow}
+              className="btn__ripple"
+              aria-hidden="true"
+              onAnimationEnd={() => setGlow((cur) => (cur === glow ? 0 : cur))}
+            />
+          )}
           Amen — I prayed it
         </button>
       </div>

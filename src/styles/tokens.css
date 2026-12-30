@@ -12,7 +12,9 @@
   --ink-mute: hsl(220 12% 62%);
   --gold: hsl(42 78% 62%);
   --gold-bright: hsl(45 96% 72%);
+  --gold-low: hsl(38 70% 52%);
   --gold-deep: hsl(36 68% 44%);
+  --gold-rim: hsl(47 96% 82%);
   --on-gold: hsl(30 45% 10%);
   --surface: hsl(220 32% 12% / 0.72);
   --surface-hi: hsl(40 40% 96% / 0.06);
@@ -55,6 +57,8 @@
   --r-pill: 999px;
   --shadow-1: 0 1px 0 hsl(40 40% 96% / 0.06) inset, 0 8px 24px hsl(224 60% 2% / 0.35);
   --shadow-2: 0 1px 0 hsl(40 40% 96% / 0.08) inset, 0 24px 60px hsl(224 60% 2% / 0.55);
+  --shadow-gold: 0 10px 30px hsl(42 80% 50% / 0.28);
+  --shadow-gold-hover: 0 14px 38px hsl(42 80% 50% / 0.38);
 
   /* Motion */
   --dur-fast: 160ms;
