@@ -23,9 +23,22 @@ https://paternoster.nicolaimoelgaard.workers.dev — Cloudflare Workers static a
 - Settings: `cloudflare.config.ts` (name, compatibility date, logs and traces on).
 - Headers: `public/_headers` (year-long cache for fingerprinted `/assets/*`; `/data/our-father.json` is readable by any site through `Access-Control-Allow-Origin: *`).
 
+## Voice recordings
+
+Pressing **Listen** plays a prepared MP3 with synced gold line-by-line highlighting when listed in `src/data/recordings.generated.json` (downloaded only when Listen is pressed), and falls back to the device's own speech voice when no recording exists.
+
+```bash
+bun scripts/make-recordings.mjs --dry-run                      # preview character count & cost (no key needed)
+ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --only=da  # record one language
+ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs            # record all 29 supported languages (skips existing)
+ELEVENLABS_API_KEY=... bun scripts/make-recordings.mjs --force    # regenerate existing files
+```
+
+Latin (`la`) is skipped automatically because ElevenLabs does not support Latin; it continues to use browser speech when available. Every generated recording starts as `review: "needs-review"` and shows a gentle note while playing until checked by a native speaker.
+
 ## How it is built
 
 - Vite + React + TypeScript, plain CSS with shared design tokens (`src/styles/tokens.css`).
-- Globe: d3-geo orthographic projection drawn as SVG from Natural Earth 1:110m data (public domain), loaded after the first paint.
+- Globe: d3-geo orthographic projection drawn on a 2D canvas from Natural Earth 1:110m data (public domain), loaded after the first paint.
 - Prayer texts: `src/data/prayers.ts`. Country → language mapping: `src/data/nations.ts`.
 - No accounts and no server. Your prayer count stays on your device.

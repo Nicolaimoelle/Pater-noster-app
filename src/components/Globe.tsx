@@ -78,6 +78,7 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
   const beaconAt = useRef<[number, number] | null>(null);
   const hoverA2 = useRef<string | null>(null);
   const visible = useRef(true);
+  const initializedSelection = useRef(false);
 
   const [size, setSize] = useState(0);
   const [nations, setNations] = useState<Nation[]>([]);
@@ -131,32 +132,57 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     ctx.lineJoin = 'round';
     ctx.strokeStyle = palette.edge;
     ctx.lineWidth = 0.5;
+
+    const soonBucket: Nation[] = [];
+    const readyBucket: Nation[] = [];
+    const prayedBucket: Nation[] = [];
+    let hoveredNation: { nation: Nation; fill: string } | undefined;
     let selectedNation: Nation | undefined;
+
     for (const n of nations) {
       const a2 = n.properties.a2;
       if (a2 && a2 === sel) {
         selectedNation = n;
         continue;
       }
-      const hover = a2 != null && a2 === hoverA2.current;
-      ctx.fillStyle = !a2
-        ? palette.soon
-        : done[a2]
-          ? hover
-            ? palette.prayedHover
-            : palette.prayed
-          : ready(a2)
-            ? hover
-              ? palette.readyHover
-              : palette.ready
-            : hover
-              ? palette.soonHover
-              : palette.soon;
+      if (!a2) {
+        soonBucket.push(n);
+        continue;
+      }
+      const hover = a2 === hoverA2.current;
+      if (done[a2]) {
+        if (hover) hoveredNation = { nation: n, fill: palette.prayedHover };
+        else prayedBucket.push(n);
+      } else if (ready(a2)) {
+        if (hover) hoveredNation = { nation: n, fill: palette.readyHover };
+        else readyBucket.push(n);
+      } else {
+        if (hover) hoveredNation = { nation: n, fill: palette.soonHover };
+        else soonBucket.push(n);
+      }
+    }
+
+    const paintBucket = (bucket: readonly Nation[], fill: string) => {
+      if (!bucket.length) return;
+      ctx.fillStyle = fill;
       ctx.beginPath();
-      path(n);
+      for (const n of bucket) path(n);
+      ctx.fill();
+      ctx.stroke();
+    };
+
+    paintBucket(soonBucket, palette.soon);
+    paintBucket(readyBucket, palette.ready);
+    paintBucket(prayedBucket, palette.prayed);
+
+    if (hoveredNation) {
+      ctx.fillStyle = hoveredNation.fill;
+      ctx.beginPath();
+      path(hoveredNation.nation);
       ctx.fill();
       ctx.stroke();
     }
+
     if (selectedNation) {
       ctx.beginPath();
       path(selectedNation);
@@ -181,53 +207,35 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     }
   }, [nations, palette, projection, radius, size]);
 
+  const prevSelected = useRef(selected);
+
   // Redraw when the picture changes: data, size, selection or prayed nations.
-  useLayoutEffect(draw, [draw, selected, prayed]);
-
-  // One animation loop: flights to a chosen nation, and a slow idle drift.
-  useEffect(() => {
-    if (!nations.length || !size) return;
-    let raf = 0;
-    let last = performance.now();
-    let lastSpinDraw = 0;
-    const still = reducedMotion();
-    const spinFrom = performance.now() + SPIN_DELAY_MS;
-    const tick = (now: number) => {
-      const dt = Math.min(now - last, 64);
-      last = now;
-      const f = flight.current;
-      if (f) {
-        const t = Math.min((now - f.start) / f.dur, 1);
-        const k = easeInOut(t);
-        rot.current = [f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k];
-        if (t >= 1) flight.current = null;
-        draw();
-      } else if (
-        !still &&
-        !selected &&
-        !drag.current &&
-        visible.current &&
-        now > spinFrom &&
-        now > idleUntil.current
-      ) {
-        rot.current = [rot.current[0] + dt * 0.006, rot.current[1]];
-        if (now - lastSpinDraw >= SPIN_FRAME_MS) {
-          lastSpinDraw = now;
-          draw();
-        }
+  useLayoutEffect(() => {
+    if (nations.length && !initializedSelection.current) {
+      initializedSelection.current = true;
+      prevSelected.current = selected;
+      const n = selected ? nations.find((x) => x.properties.a2 === selected) : undefined;
+      beaconAt.current = n ? mainCentroid(n) : null;
+      if (beaconAt.current) {
+        const [lon, lat] = beaconAt.current;
+        rot.current = [-lon, clampTilt(-lat)];
       }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [draw, nations.length, selected, size]);
+      flight.current = null;
+    }
+    draw();
+  }, [draw, nations, selected, prayed]);
 
-  // Turn the chosen nation to face the viewer.
+  // Turn the chosen nation to face the viewer when changed after initial load.
   useEffect(() => {
+    if (!nations.length) return;
+    if (prevSelected.current === selected) return;
+    prevSelected.current = selected;
+
     const n = selected ? nations.find((x) => x.properties.a2 === selected) : undefined;
+    const hadBeacon = beaconAt.current !== null;
     beaconAt.current = n ? mainCentroid(n) : null;
     if (!n) {
-      draw();
+      if (hadBeacon) draw();
       return;
     }
     const [lon, lat] = beaconAt.current!;
@@ -245,6 +253,57 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     const dist = Math.hypot(to[0] - from[0], to[1] - from[1]);
     flight.current = { from: [...from], to, start: performance.now(), dur: 650 + Math.min(dist, 180) * 4 };
   }, [selected, nations, draw]);
+
+  // One animation loop: flights to a chosen nation, and a slow idle drift.
+  useEffect(() => {
+    if (!nations.length || !size) return;
+    let raf = 0;
+    let spinTimer: ReturnType<typeof setTimeout> | null = null;
+    let last = performance.now();
+    let lastSpinDraw = 0;
+    const still = reducedMotion();
+
+    const tick = (now: number) => {
+      const dt = Math.min(now - last, 64);
+      last = now;
+      const f = flight.current;
+      if (f) {
+        const t = Math.min((now - f.start) / f.dur, 1);
+        const k = easeInOut(t);
+        rot.current = [f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k];
+        if (t >= 1) flight.current = null;
+        draw();
+        if (t < 1 || !selected) {
+          raf = requestAnimationFrame(tick);
+        }
+        return;
+      }
+      if (!still && !selected) {
+        if (!drag.current && visible.current && now > idleUntil.current) {
+          rot.current = [rot.current[0] + dt * 0.006, rot.current[1]];
+          if (now - lastSpinDraw >= SPIN_FRAME_MS) {
+            lastSpinDraw = now;
+            draw();
+          }
+        }
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    if (flight.current) {
+      raf = requestAnimationFrame(tick);
+    } else if (!still && !selected) {
+      spinTimer = setTimeout(() => {
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      }, SPIN_DELAY_MS);
+    }
+
+    return () => {
+      if (spinTimer !== null) clearTimeout(spinTimer);
+      cancelAnimationFrame(raf);
+    };
+  }, [draw, nations.length, selected, size]);
 
   /** Which nation is under a screen point, if any. */
   const nationAt = (clientX: number, clientY: number): string | null => {

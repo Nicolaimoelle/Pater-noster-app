@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { SEGMENTS } from './segments';
 import { PRAYERS } from './prayers';
+import { RECORDINGS_MANIFEST } from './recordings';
+import { ELEVENLABS_UNSUPPORTED_IDS } from '../lib/recording-alignment';
 import { COUNTRIES, NATION_LANGUAGES, flagEmoji, getNationContent, guessCountry } from './nations';
 
 describe('prayer texts', () => {
@@ -23,6 +25,16 @@ describe('prayer texts', () => {
     const reviewedByPerson: string[] = [];
     for (const p of PRAYERS) {
       expect(p.review === 'reviewed').toBe(reviewedByPerson.includes(p.id));
+    }
+  });
+
+  it('recordings manifest only references supported prayers and respects human review', () => {
+    const knownIds = new Set(PRAYERS.map((p) => p.id));
+    const reviewedRecordingsByPerson: string[] = [];
+    for (const [id, entry] of Object.entries(RECORDINGS_MANIFEST)) {
+      expect(knownIds.has(id), id).toBe(true);
+      expect(ELEVENLABS_UNSUPPORTED_IDS.has(id), id).toBe(false);
+      expect(entry.review === 'reviewed', id).toBe(reviewedRecordingsByPerson.includes(id));
     }
   });
 });
