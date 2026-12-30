@@ -11,7 +11,7 @@
     "data": "node scripts/build-countries.mjs",
     "shared": "bun scripts/export-shared.mjs",
     "recordings": "bun scripts/make-recordings.mjs",
-    "deploy": "bun run build && cf deploy ./dist"
+    "deploy": "tsc --noEmit -p . && cf deploy"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",
@@ -22,6 +22,7 @@
     "topojson-client": "^3.1.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@types/d3-geo": "^3.1.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
