@@ -47,6 +47,10 @@ export interface PromptLineSpan {
  * - `xh`  (Xhosa — distinct click consonants unsupported in Eleven v4)
  * - `st`  (Sesotho)
  * - `rn`  (Kirundi)
+ * - `sq`  (Albanian)
+ * - `sm`  (Samoan)
+ * - `to`  (Tongan)
+ * - `fj`  (Fijian)
  */
 export const ELEVENLABS_UNSUPPORTED_IDS: ReadonlySet<string> = new Set([
   'la',
@@ -56,6 +60,10 @@ export const ELEVENLABS_UNSUPPORTED_IDS: ReadonlySet<string> = new Set([
   'xh',
   'st',
   'rn',
+  'sq',
+  'sm',
+  'to',
+  'fj',
 ]);
 
 /**

@@ -17,18 +17,18 @@ const COUNTRY_BY_A2 = new Map(COUNTRIES.map((c) => [c.a2, c]));
  */
 export const NATION_LANGUAGES: Readonly<Record<string, readonly string[]>> = {
   // Europe
-  DK: ['da'], FO: ['da'], GL: ['da'],
+  DK: ['da'], FO: ['da'], GL: ['da'], IS: ['is'],
   SE: ['sv'], NO: ['nb'], FI: ['fi', 'sv'], AX: ['sv'],
   EE: ['et'], LV: ['lv'], LT: ['lt'],
-  GB: ['en'], IE: ['en'], IM: ['en'], JE: ['en'], GG: ['en'], GI: ['en', 'es-ES'], MT: ['en'],
+  GB: ['en'], IE: ['en'], IM: ['en'], JE: ['en'], GG: ['en'], GI: ['en', 'es-ES'], MT: ['mt', 'en'],
   DE: ['de'], AT: ['de'], LI: ['de'], CH: ['de', 'fr', 'it'], LU: ['fr', 'de'],
   FR: ['fr'], MC: ['fr'], BE: ['nl', 'fr', 'de'], NL: ['nl'],
   IT: ['it'], SM: ['it'], VA: ['la', 'it'],
   ES: ['es-ES'], AD: ['es-ES', 'fr'], PT: ['pt'],
   PL: ['pl'], CZ: ['cs'], SK: ['sk'], HU: ['hu'], SI: ['sl'],
-  HR: ['hr'], BA: ['sr', 'hr'], RS: ['sr'], ME: ['sr'],
+  HR: ['hr'], BA: ['sr', 'hr'], RS: ['sr'], ME: ['sr'], AL: ['sq'], XK: ['sq', 'sr'], MK: ['mk'],
   RO: ['ro'], MD: ['ro', 'ru'], BG: ['bg'], GR: ['el'], CY: ['el'],
-  RU: ['ru'], BY: ['ru'], UA: ['uk'],
+  RU: ['ru'], BY: ['be', 'ru'], UA: ['uk'],
   // Americas
   US: ['en', 'es-419'], CA: ['en', 'fr'],
   MX: ['es-419'], GT: ['es-419'], HN: ['es-419'], SV: ['es-419'], NI: ['es-419'], CR: ['es-419'],
@@ -57,14 +57,14 @@ export const NATION_LANGUAGES: Readonly<Record<string, readonly string[]>> = {
   // Asia & Pacific
   PH: ['tl', 'en'], ID: ['id'], TL: ['pt', 'id'], VN: ['vi'],
   CN: ['zh-Hans'], TW: ['zh-Hant'], HK: ['zh-Hant', 'en'], MO: ['zh-Hant', 'pt'],
-  SG: ['en', 'zh-Hans', 'ta'], KR: ['ko'], KP: ['ko'], JP: ['ja'],
+  SG: ['en', 'zh-Hans', 'ta'], KR: ['ko'], KP: ['ko'], JP: ['ja'], MN: ['mn'],
   IN: ['en', 'hi', 'ml', 'ta', 'te', 'bn', 'mr', 'gu', 'kn', 'pa'],
-  PK: ['ur', 'en'], BD: ['bn'], MY: ['en', 'ta'], LK: ['en', 'ta'],
+  PK: ['ur', 'en'], BD: ['bn'], MY: ['en', 'ta'], LK: ['si', 'ta', 'en'],
   TH: ['th'], MM: ['my'],
-  KZ: ['ru'], KG: ['ru'],
-  AU: ['en'], NZ: ['en'], PG: ['tpi', 'en'], FJ: ['en'], SB: ['en'], VU: ['en', 'fr'],
-  NC: ['fr'], PF: ['fr'], WF: ['fr'], WS: ['en'], TO: ['en'], KI: ['en'], TV: ['en'],
-  NR: ['en'], FM: ['en'], MH: ['en'], PW: ['en'], GU: ['en'], AS: ['en'], MP: ['en'],
+  KZ: ['kk', 'ru'], KG: ['ru'],
+  AU: ['en'], NZ: ['en'], PG: ['tpi', 'en'], FJ: ['fj', 'en'], SB: ['en'], VU: ['en', 'fr'],
+  NC: ['fr'], PF: ['fr'], WF: ['fr'], WS: ['sm', 'en'], TO: ['to', 'en'], KI: ['en'], TV: ['en'],
+  NR: ['en'], FM: ['en'], MH: ['en'], PW: ['en'], GU: ['en'], AS: ['sm', 'en'], MP: ['en'],
 };
 
 export interface NationContent {
