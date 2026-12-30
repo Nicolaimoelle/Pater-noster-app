@@ -196,11 +196,12 @@ describe('resolveElevenLabsLanguageCode', () => {
     'en', 'da', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'sv', 'no', 'fi', 'pl',
     'cs', 'hu', 'hr', 'ro', 'el', 'ru', 'uk', 'ar', 'sw', 'fil', 'id', 'vi',
     'zh', 'ko', 'ja', 'bn', 'ha', 'hi', 'lg', 'mg', 'ml', 'my', 'rw', 'ta',
-    'te', 'th', 'ur', 'yo', 'zu',
+    'te', 'th', 'ur', 'yo', 'zu', 'bg', 'sr', 'sk', 'sl', 'lt', 'lv', 'et',
+    'af', 'tn', 'tr', 'hy', 'ka', 'fa', 'he', 'mr', 'gu', 'kn', 'pa',
   ]);
 
   it('excludes unsupported Eleven v4 languages and maps tricky ISO codes (Filipino -> fil, Norwegian -> no, Chinese -> zh)', () => {
-    for (const unsupported of ['la', 'ht', 'ig', 'tpi', 'xh']) {
+    for (const unsupported of ['la', 'ht', 'ig', 'tpi', 'xh', 'st', 'rn']) {
       expect(resolveElevenLabsLanguageCode({ id: unsupported, lang: unsupported })).toBeNull();
     }
     expect(resolveElevenLabsLanguageCode({ id: 'tl', lang: 'fil-PH' })).toBe('fil');
@@ -211,7 +212,7 @@ describe('resolveElevenLabsLanguageCode', () => {
   });
 
   it('resolves every supported prayer in PRAYERS to a verified Eleven v4 language code', () => {
-    expect(PRAYERS.length).toBe(48);
+    expect(PRAYERS.length).toBe(68);
     for (const prayer of PRAYERS) {
       const code = resolveElevenLabsLanguageCode(prayer);
       if (ELEVENLABS_UNSUPPORTED_IDS.has(prayer.id)) {
@@ -225,19 +226,21 @@ describe('resolveElevenLabsLanguageCode', () => {
 });
 
 describe('scripts/make-recordings.mjs CLI', () => {
-  it('runs --dry-run without an API key and reports character counts across all 43 supported languages', async () => {
+  it('runs --dry-run without an API key and reports character counts across all 61 supported languages', async () => {
     const { execFileSync } = await import('node:child_process');
     const out = execFileSync('bun', ['scripts/make-recordings.mjs', '--dry-run'], {
       encoding: 'utf8',
       env: { ...process.env, ELEVENLABS_API_KEY_RAW: '', ELEVENLABS_API_KEY: '' },
     });
     expect(out).toContain('model: eleven_v4');
-    expect(out).toContain('Skipping 5 unsupported ElevenLabs prayer(s): la (Latin), ht (Haitian Creole), ig (Igbo), tpi (Tok Pisin), xh (Xhosa)');
-    expect(out).toContain('Selected prayers:   43');
-    expect(out).toContain('Total characters:   13951');
+    expect(out).toContain(
+      'Skipping 7 unsupported ElevenLabs prayer(s): la (Latin), ht (Haitian Creole), ig (Igbo), tpi (Tok Pisin), xh (Xhosa), st (Sesotho), rn (Kirundi)',
+    );
+    expect(out).toContain('Selected prayers:   61');
+    expect(out).toContain('Total characters:   19991');
   });
 
-  it('supports --only=<id> in --dry-run and rejects unsupported languages (la, xh)', async () => {
+  it('supports --only=<id> in --dry-run and rejects unsupported languages (la, xh, st)', async () => {
     const { execFileSync } = await import('node:child_process');
     const daOut = execFileSync('bun', ['scripts/make-recordings.mjs', '--only=da', '--dry-run'], {
       encoding: 'utf8',
@@ -254,10 +257,10 @@ describe('scripts/make-recordings.mjs CLI', () => {
     ).toThrow(/Latin/);
 
     expect(() =>
-      execFileSync('bun', ['scripts/make-recordings.mjs', '--only=xh', '--dry-run'], {
+      execFileSync('bun', ['scripts/make-recordings.mjs', '--only=st', '--dry-run'], {
         encoding: 'utf8',
         stdio: 'pipe',
       }),
-    ).toThrow(/Xhosa/);
+    ).toThrow(/Sesotho/);
   });
 });
