@@ -16,8 +16,15 @@
   --gold-deep: hsl(36 68% 44%);
   --gold-rim: hsl(47 96% 82%);
   --on-gold: hsl(30 45% 10%);
+  --gold-wash: hsl(42 78% 62% / 0.14);
+  --gold-line: hsl(42 78% 62% / 0.5);
+  --emerald: hsl(154 54% 68%);
+  --emerald-wash: hsl(154 46% 44% / 0.16);
+  --emerald-line: hsl(154 54% 68% / 0.38);
   --surface: hsl(220 32% 12% / 0.72);
   --surface-hi: hsl(40 40% 96% / 0.06);
+  --surface-hover: hsl(40 40% 96% / 0.12);
+  --surface-deep: hsl(222 40% 6% / 0.55);
   --line: hsl(40 30% 90% / 0.1);
 
   /* Globe */
@@ -34,6 +41,7 @@
   /* Type */
   --font-display: 'Cormorant Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-ui: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --step--2: 0.75rem;
   --step--1: 0.8125rem;
   --step-0: 1rem;
   --step-1: 1.1875rem;
@@ -49,6 +57,7 @@
   --space-6: 2rem;
   --space-7: 3rem;
   --space-8: 4rem;
+  --target-min: 44px;
 
   /* Shape */
   --r-sm: 10px;

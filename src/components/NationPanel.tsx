@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import ChurchLeadsSection from './ChurchLeadsSection';
 import { SEGMENTS, type SegmentId } from '../data/segments';
 import { getPrayer } from '../data/prayers';
@@ -6,6 +6,7 @@ import { getRecordingManifestEntry } from '../data/recordings';
 import { flagEmoji, type NationContent } from '../data/nations';
 import { ordinal } from '../lib/counts';
 import { getCountryLeadCount } from '../lib/leads';
+import { completedTasksForPrayer, getPrayerProgress, useLearningJourney } from '../lib/learning-journey';
 import { useSpeech } from '../lib/speech';
 import {
   canRecordHumanVoice,
@@ -19,10 +20,17 @@ import {
   type UserVoiceRecording,
 } from '../lib/user-recordings';
 
+const LearnPrayerCoach = lazy(() => import('./LearnPrayerCoach'));
+
+const NON_LATIN_RE = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u;
+
 interface Props {
   content: NationContent;
   prayedHere: number;
   revealOnMount?: boolean;
+  homeCountryA2?: string;
+  initialLearnOpen?: boolean;
+  onSelectNation?: (a2: string, keepLearnOpen?: boolean) => void;
   onPray: () => { total: number; here: number };
 }
 
@@ -42,10 +50,21 @@ function formatClock(seconds: number): string {
   return `${mins}:${String(rem).padStart(2, '0')}`;
 }
 
-export default function NationPanel({ content, prayedHere, revealOnMount = false, onPray }: Props) {
+export default function NationPanel({
+  content,
+  prayedHere,
+  revealOnMount = false,
+  homeCountryA2,
+  initialLearnOpen = false,
+  onSelectNation,
+  onPray,
+}: Props) {
   const { country, prayers, usingFallback } = content;
   const [langIdx, setLangIdx] = useState(0);
+  const [viewMode, setViewMode] = useState<'pray' | 'learn'>(() => (initialLearnOpen ? 'learn' : 'pray'));
   const [showEnglish, setShowEnglish] = useState(false);
+  const [showSpeakingGuide, setShowSpeakingGuide] = useState(false);
+  const [guideResolver, setGuideResolver] = useState<((text: string, langId: string) => string | null) | null>(null);
   const [open, setOpen] = useState<SegmentId | null>(null);
   const [thanks, setThanks] = useState<string | null>(null);
   const [glow, setGlow] = useState(0);
@@ -59,8 +78,10 @@ export default function NationPanel({ content, prayedHere, revealOnMount = false
   const [recError, setRecError] = useState<string | null>(null);
 
   const speech = useSpeech();
+  const { store: learningStore } = useLearningJourney();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const englishId = useId();
+  const speakingGuideId = useId();
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -72,6 +93,12 @@ export default function NationPanel({ content, prayedHere, revealOnMount = false
 
   const prayer = prayers[Math.min(langIdx, prayers.length - 1)];
   const isEnglish = prayer.id === 'en';
+  const hasSpeakingGuide = useMemo(
+    () => Object.values(prayer.lines).some((line) => Boolean(line && NON_LATIN_RE.test(line))),
+    [prayer],
+  );
+  const learningProgress = getPrayerProgress(learningStore, prayer.id);
+  const learnedStepsCount = completedTasksForPrayer(learningProgress);
   const lines = useMemo(
     () => SEGMENTS.filter((s) => prayer.lines[s.id]).map((s) => ({ seg: s, text: prayer.lines[s.id] as string })),
     [prayer],
@@ -146,6 +173,17 @@ export default function NationPanel({ content, prayedHere, revealOnMount = false
     teardownRecorder(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prayer.id]);
+
+  useEffect(() => {
+    if (!showSpeakingGuide || guideResolver) return;
+    let cancelled = false;
+    import('../lib/pronunciation').then((mod) => {
+      if (!cancelled) setGuideResolver(() => mod.getSpeakingGuideLine);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showSpeakingGuide, guideResolver]);
 
   const listening = speech.active !== null;
   const manifestEntry = getRecordingManifestEntry(prayer.id);
@@ -362,190 +400,270 @@ export default function NationPanel({ content, prayedHere, revealOnMount = false
         </div>
       )}
 
-      <p className="nation__tradition">{prayer.tradition}</p>
-
-      <ol className="prayer" lang={prayer.lang} dir={prayer.dir}>
-        {lines.map(({ seg, text }, i) => {
-          const isOpen = open === seg.id;
-          const isHighlighted = speech.active === i || (isRecording && recLineIdx === i);
-          return (
-            <li
-              key={seg.id}
-              className={['prayer__item', isHighlighted ? 'is-speaking' : '', seg.required ? '' : 'is-optional'].join(
-                ' ',
-              )}
-            >
-              <button
-                type="button"
-                className="prayer__line"
-                aria-expanded={isOpen}
-                aria-controls={`meaning-${seg.id}`}
-                onClick={() => {
-                  if (isRecording) {
-                    advanceRecordingLine(i);
-                  } else {
-                    setOpen(isOpen ? null : seg.id);
-                  }
-                }}
-              >
-                <span className="prayer__text">{text}</span>
-                {showEnglish && !isEnglish && ENGLISH.lines[seg.id] && (
-                  <span className="prayer__en" lang="en" dir="ltr">
-                    {ENGLISH.lines[seg.id]}
-                  </span>
-                )}
-              </button>
-              <div id={`meaning-${seg.id}`} className="prayer__meaning" hidden={!isOpen} lang="en" dir="ltr">
-                {!seg.required && <strong>Said in many churches. </strong>}
-                {seg.meaning}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-
-      <p className="nation__hint">
-        {isRecording
-          ? 'Read the gold-highlighted line prayerfully, then tap “Tap next line” (or tap the next line itself) as you pray.'
-          : 'Tap any line to see what it means.'}
-      </p>
-
-      <div className="actions">
-        <button
-          type="button"
-          className={hasRealAudio ? 'btn btn--quiet btn--listen' : 'btn btn--quiet'}
-          onClick={toggleListen}
-          disabled={!canListen || isRecording}
-          aria-pressed={listening}
-          aria-label={listenAriaLabel}
-        >
-          <span className="btn__icon" aria-hidden="true">
-            {listening ? '■' : '▶'}
-          </span>
-          {listenButtonLabel}
-        </button>
-        <button type="button" className="btn btn--primary" onClick={amen}>
-          {glow > 0 && (
-            <span
-              key={glow}
-              className="btn__ripple"
-              aria-hidden="true"
-              onAnimationEnd={() => setGlow((cur) => (cur === glow ? 0 : cur))}
-            />
-          )}
-          Amen — I prayed it
-        </button>
+      <div className="nation__bar">
+        <p className="nation__tradition">{prayer.tradition}</p>
+        <div className="nation__modes" role="group" aria-label="Prayer mode">
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={viewMode === 'pray'}
+            onClick={() => setViewMode('pray')}
+          >
+            Pray
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={viewMode === 'learn'}
+            onClick={() => {
+              speech.stop();
+              if (isRecording) teardownRecorder(true);
+              setOpen(null);
+              setViewMode('learn');
+            }}
+          >
+            Learn &amp; Speak
+            {learnedStepsCount > 0 && (
+              <span className="chip__pip" aria-label={`${learnedStepsCount} of 3 tasks completed`}>
+                {learnedStepsCount === 3 ? '✓' : `${learnedStepsCount}/3`}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
-      {listening && speech.source === 'browser' && (
-        <p className="nation__hint">
-          Using your device’s built-in voice{canRecord ? ' — record a real human voice below' : ''}.
-        </p>
-      )}
-      {listening && speech.source === 'user-recording' && (
-        <p className="nation__hint">Playing your human voice recording saved on this device.</p>
-      )}
-      {listening && speech.source === 'recording' && speech.recordingKind === 'human' && (
-        <p className="nation__hint">
-          Human voice recording{speech.recordingSpeaker ? ` — ${speech.recordingSpeaker}` : ''}
-          {speech.recordingLicense ? ` (${speech.recordingLicense})` : ''}.
-        </p>
-      )}
-      {listening &&
-        speech.source === 'recording' &&
-        speech.recordingKind !== 'human' &&
-        speech.recordingReview === 'needs-review' && (
-          <p className="nation__hint">Voice recording awaits a native-speaker check.</p>
-        )}
-      {!canListen && !isRecording && (
-        <p className="nation__hint">
-          This device has no built-in voice for {prayer.english} yet
-          {canRecord ? ' — you can add a human voice recording below.' : '.'}
-        </p>
-      )}
+      {viewMode === 'learn' ? (
+        <Suspense
+          fallback={
+            <p className="nation__hint" role="status">
+              Opening learning steps…
+            </p>
+          }
+        >
+          <LearnPrayerCoach
+            prayer={prayer}
+            countryA2={country.a2}
+            countryName={country.name}
+            homeCountryA2={homeCountryA2}
+            userRecording={userRecording}
+            onSelectNation={(a2) => onSelectNation?.(a2, true)}
+            onPrayAmen={() => {
+              amen();
+              setViewMode('pray');
+            }}
+          />
+        </Suspense>
+      ) : (
+        <>
+          <ol className="prayer" lang={prayer.lang} dir={prayer.dir}>
+            {lines.map(({ seg, text }, i) => {
+              const isOpen = open === seg.id;
+              const isHighlighted = speech.active === i || (isRecording && recLineIdx === i);
+              const guideLine =
+                showSpeakingGuide && hasSpeakingGuide && guideResolver ? guideResolver(text, prayer.id) : null;
+              return (
+                <li
+                  key={seg.id}
+                  className={[
+                    'prayer__item',
+                    isHighlighted ? 'is-speaking' : '',
+                    seg.required ? '' : 'is-optional',
+                  ].join(' ')}
+                >
+                  <button
+                    type="button"
+                    className="prayer__line"
+                    aria-expanded={isOpen}
+                    aria-controls={`meaning-${seg.id}`}
+                    onClick={() => {
+                      if (isRecording) {
+                        advanceRecordingLine(i);
+                      } else {
+                        setOpen(isOpen ? null : seg.id);
+                      }
+                    }}
+                  >
+                    <span className="prayer__text">{text}</span>
+                    {guideLine && (
+                      <span className="coach__guide" lang="en" dir="ltr">
+                        <span className="coach__guide-tag">Speaking guide</span> {guideLine}
+                      </span>
+                    )}
+                    {showEnglish && !isEnglish && ENGLISH.lines[seg.id] && (
+                      <span className="prayer__en" lang="en" dir="ltr">
+                        {ENGLISH.lines[seg.id]}
+                      </span>
+                    )}
+                  </button>
+                  <div id={`meaning-${seg.id}`} className="prayer__meaning" hidden={!isOpen} lang="en" dir="ltr">
+                    {!seg.required && <strong>Said in many churches. </strong>}
+                    {seg.meaning}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
 
-      {canRecord && (
-        <section className="recorder" aria-label="Human voice recording">
-          {isRecording ? (
-            <div className="recorder__live">
-              <p className="recorder__status" role="status" aria-live="polite">
-                <span className="recorder__dot" aria-hidden="true" />
-                Recording {formatClock(recSeconds)} · Line {recLineIdx + 1} of {lines.length}
-              </p>
-              <div className="recorder__actions">
-                <button
-                  type="button"
-                  className="btn btn--quiet btn--sm"
-                  onClick={() => advanceRecordingLine()}
-                  disabled={recLineIdx >= lines.length - 1}
-                >
-                  Tap next line
-                </button>
-                <button type="button" className="btn btn--primary btn--sm" onClick={stopAndSaveRecording}>
-                  Stop &amp; Save
-                </button>
-                <button type="button" className="btn btn--quiet btn--sm" onClick={cancelHumanRecording}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : userRecording ? (
-            <div className="recorder__saved">
-              <p className="recorder__caption">
-                Your human voice is saved on this device ({Math.max(1, Math.round(userRecording.durationSec))}s).
-              </p>
-              <div className="recorder__actions">
-                <button
-                  type="button"
-                  className="btn btn--quiet btn--sm"
-                  onClick={() => downloadUserRecordingFiles(userRecording)}
-                >
-                  Download recording (.{downloadExt} + timings)
-                </button>
-                <button type="button" className="btn btn--quiet btn--sm" onClick={startHumanRecording}>
-                  Record again
-                </button>
-                <button type="button" className="btn btn--quiet btn--sm" onClick={removeSavedRecording}>
-                  Remove my recording
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="recorder__prompt">
-              <button type="button" className="btn btn--quiet btn--sm" onClick={startHumanRecording}>
-                <span className="recorder__mic" aria-hidden="true" />
-                Add human voice
-              </button>
-              <p className="recorder__caption">
-                {manifestEntry?.kind === 'human'
-                  ? `Human recording: ${manifestEntry.speaker ?? 'Community voice'}${manifestEntry.license ? ` (${manifestEntry.license})` : ''}. You can also record your own voice.`
-                  : `Speak or sing this prayer in your own human voice (saved privately on this device, with optional download to share).`}
-              </p>
-            </div>
-          )}
-          {recError && (
-            <p className="recorder__error" role="alert">
-              {recError}
+          <p className="nation__hint">
+            {isRecording
+              ? 'Read the gold-highlighted line prayerfully, then tap “Tap next line” (or tap the next line itself) as you pray.'
+              : 'Tap any line to see what it means.'}
+          </p>
+
+          <div className="actions">
+            <button
+              type="button"
+              className={hasRealAudio ? 'btn btn--quiet btn--listen' : 'btn btn--quiet'}
+              onClick={toggleListen}
+              disabled={!canListen || isRecording}
+              aria-pressed={listening}
+              aria-label={listenAriaLabel}
+            >
+              <span className="btn__icon" aria-hidden="true">
+                {listening ? '■' : '▶'}
+              </span>
+              {listenButtonLabel}
+            </button>
+            <button type="button" className="btn btn--primary" onClick={amen}>
+              {glow > 0 && (
+                <span
+                  key={glow}
+                  className="btn__ripple"
+                  aria-hidden="true"
+                  onAnimationEnd={() => setGlow((cur) => (cur === glow ? 0 : cur))}
+                />
+              )}
+              Amen — I prayed it
+            </button>
+          </div>
+
+          {listening && speech.source === 'browser' && (
+            <p className="nation__hint">
+              Using your device’s built-in voice{canRecord ? ' — record a real human voice below' : ''}.
             </p>
           )}
-        </section>
-      )}
+          {listening && speech.source === 'user-recording' && (
+            <p className="nation__hint">Playing your human voice recording saved on this device.</p>
+          )}
+          {listening && speech.source === 'recording' && speech.recordingKind === 'human' && (
+            <p className="nation__hint">
+              Human voice recording{speech.recordingSpeaker ? ` — ${speech.recordingSpeaker}` : ''}
+              {speech.recordingLicense ? ` (${speech.recordingLicense})` : ''}.
+            </p>
+          )}
+          {listening &&
+            speech.source === 'recording' &&
+            speech.recordingKind !== 'human' &&
+            speech.recordingReview === 'needs-review' && (
+              <p className="nation__hint">Voice recording awaits a native-speaker check.</p>
+            )}
+          {!canListen && !isRecording && (
+            <p className="nation__hint">
+              This device has no built-in voice for {prayer.english} yet
+              {canRecord ? ' — you can add a human voice recording below.' : '.'}
+            </p>
+          )}
 
-      <p className="thanks" role="status" aria-live="polite">
-        {thanks}
-      </p>
+          {canRecord && (
+            <section className="recorder" aria-label="Human voice recording">
+              {isRecording ? (
+                <div className="recorder__live">
+                  <p className="recorder__status" role="status" aria-live="polite">
+                    <span className="recorder__dot" aria-hidden="true" />
+                    Recording {formatClock(recSeconds)} · Line {recLineIdx + 1} of {lines.length}
+                  </p>
+                  <div className="recorder__actions">
+                    <button
+                      type="button"
+                      className="btn btn--quiet btn--sm"
+                      onClick={() => advanceRecordingLine()}
+                      disabled={recLineIdx >= lines.length - 1}
+                    >
+                      Tap next line
+                    </button>
+                    <button type="button" className="btn btn--primary btn--sm" onClick={stopAndSaveRecording}>
+                      Stop &amp; Save
+                    </button>
+                    <button type="button" className="btn btn--quiet btn--sm" onClick={cancelHumanRecording}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : userRecording ? (
+                <div className="recorder__saved">
+                  <p className="recorder__caption">
+                    Your human voice is saved on this device ({Math.max(1, Math.round(userRecording.durationSec))}s).
+                  </p>
+                  <div className="recorder__actions">
+                    <button
+                      type="button"
+                      className="btn btn--quiet btn--sm"
+                      onClick={() => downloadUserRecordingFiles(userRecording)}
+                    >
+                      Download recording (.{downloadExt} + timings)
+                    </button>
+                    <button type="button" className="btn btn--quiet btn--sm" onClick={startHumanRecording}>
+                      Record again
+                    </button>
+                    <button type="button" className="btn btn--quiet btn--sm" onClick={removeSavedRecording}>
+                      Remove my recording
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="recorder__prompt">
+                  <button type="button" className="btn btn--quiet btn--sm" onClick={startHumanRecording}>
+                    <span className="recorder__mic" aria-hidden="true" />
+                    Add human voice
+                  </button>
+                  <p className="recorder__caption">
+                    {manifestEntry?.kind === 'human'
+                      ? `Human recording: ${manifestEntry.speaker ?? 'Community voice'}${manifestEntry.license ? ` (${manifestEntry.license})` : ''}. You can also record your own voice.`
+                      : `Speak or sing this prayer in your own human voice (saved privately on this device, with optional download to share).`}
+                  </p>
+                </div>
+              )}
+              {recError && (
+                <p className="recorder__error" role="alert">
+                  {recError}
+                </p>
+              )}
+            </section>
+          )}
 
-      {!isEnglish && (
-        <label className="switch" htmlFor={englishId}>
-          <input
-            id={englishId}
-            type="checkbox"
-            checked={showEnglish}
-            onChange={(e) => setShowEnglish(e.target.checked)}
-          />
-          <span className="switch__track" aria-hidden="true" />
-          Show English under each line
-        </label>
+          <p className="thanks" role="status" aria-live="polite">
+            {thanks}
+          </p>
+
+          {(!isEnglish || hasSpeakingGuide) && (
+            <div className="nation__switches">
+              {hasSpeakingGuide && (
+                <label className="switch" htmlFor={speakingGuideId}>
+                  <input
+                    id={speakingGuideId}
+                    type="checkbox"
+                    checked={showSpeakingGuide}
+                    onChange={(e) => setShowSpeakingGuide(e.target.checked)}
+                  />
+                  <span className="switch__track" aria-hidden="true" />
+                  Show speaking guide
+                </label>
+              )}
+              {!isEnglish && (
+                <label className="switch" htmlFor={englishId}>
+                  <input
+                    id={englishId}
+                    type="checkbox"
+                    checked={showEnglish}
+                    onChange={(e) => setShowEnglish(e.target.checked)}
+                  />
+                  <span className="switch__track" aria-hidden="true" />
+                  Show English under each line
+                </label>
+              )}
+            </div>
+          )}
+        </>
       )}
 
         {prayer.review === 'needs-review' && (

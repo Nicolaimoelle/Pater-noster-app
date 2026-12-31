@@ -5,6 +5,7 @@ import { flagEmoji, getCountry, getNationContent, guessCountry, hasOwnLanguage }
 import { parseChurchGreeting, parseCountryFromHash } from './lib/church';
 import { useCounts } from './lib/counts';
 import { getCountryLeadCount, LEADS_INDEX } from './lib/leads';
+import { summarizeLearningProgress, useLearningJourney } from './lib/learning-journey';
 
 // The globe loads after the first paint so the prayer is never waiting on the map.
 const Globe = lazy(() => import('./components/Globe'));
@@ -14,14 +15,18 @@ const fromHash = () => parseCountryFromHash(window.location.hash);
 export default function App() {
   const [selected, setSelected] = useState<string | undefined>(fromHash);
   const [userPicked, setUserPicked] = useState(false);
+  const [openLearnOnSelect, setOpenLearnOnSelect] = useState(false);
   const { counts, pray } = useCounts();
+  const { store: learningStore } = useLearningJourney();
+  const learningSummary = useMemo(() => summarizeLearningProgress(learningStore), [learningStore]);
   const home = useMemo(() => guessCountry(navigator.languages ?? [navigator.language]), []);
   const church = useMemo(() => parseChurchGreeting(window.location.search, window.location.hash), []);
   const content = selected ? getNationContent(selected) : undefined;
   const nationsPrayed = Object.keys(counts.byNation).length;
 
-  const select = useCallback((a2: string) => {
+  const select = useCallback((a2: string, keepLearnOpen = false) => {
     setUserPicked(true);
+    setOpenLearnOnSelect(keepLearnOpen);
     setSelected(a2);
     history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${a2}`);
   }, []);
@@ -29,6 +34,7 @@ export default function App() {
   useEffect(() => {
     const onHash = () => {
       setUserPicked(true);
+      setOpenLearnOnSelect(false);
       setSelected(fromHash());
     };
     window.addEventListener('hashchange', onHash);
@@ -49,6 +55,7 @@ export default function App() {
         : homeCountry && getCountryLeadCount(homeCountry.a2) > 0
           ? homeCountry.a2
           : 'DK';
+    setOpenLearnOnSelect(false);
     if (selected !== target) {
       setSelected(target);
       history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${target}`);
@@ -72,6 +79,7 @@ export default function App() {
           href="#"
           onClick={(e) => {
             e.preventDefault();
+            setOpenLearnOnSelect(false);
             setSelected(undefined);
             history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
           }}
@@ -92,6 +100,12 @@ export default function App() {
             <span>
               <strong>{nationsPrayed}</strong> {nationsPrayed === 1 ? 'nation' : 'nations'}
             </span>
+            {learningSummary.startedLanguages > 0 && (
+              <span>
+                <strong>{learningSummary.completedTasks}</strong>{' '}
+                {learningSummary.completedTasks === 1 ? 'step' : 'steps'} learned
+              </span>
+            )}
           </p>
         </div>
       </header>
@@ -107,7 +121,7 @@ export default function App() {
           </div>
 
           <Suspense fallback={<div className="globe globe--loading" aria-hidden="true" />}>
-            <Globe selected={selected} prayed={counts.byNation} isPrepared={hasOwnLanguage} nameOf={nameOf} onSelect={select} />
+            <Globe selected={selected} prayed={counts.byNation} isPrepared={hasOwnLanguage} nameOf={nameOf} onSelect={(a2) => select(a2, false)} />
           </Suspense>
 
           <ul className="legend" aria-label="Map key">
@@ -124,13 +138,16 @@ export default function App() {
         </section>
 
         <section className={content ? 'side side--chosen' : 'side'} aria-label="Prayer">
-          <NationSearch onSelect={select} />
+          <NationSearch onSelect={(a2) => select(a2, false)} />
           {content ? (
             <NationPanel
               key={content.country.a2}
               content={content}
               prayedHere={counts.byNation[content.country.a2] ?? 0}
               revealOnMount={userPicked}
+              homeCountryA2={home}
+              initialLearnOpen={openLearnOnSelect}
+              onSelectNation={select}
               onPray={() => {
                 const next = pray(content.country.a2);
                 return { total: next.total, here: next.byNation[content.country.a2] };
@@ -146,16 +163,24 @@ export default function App() {
               <p>Pick any nation on the globe, or start with your own:</p>
               <div className="welcome__actions">
                 {homeCountry && (
-                  <button type="button" className="btn btn--primary" onClick={() => select(homeCountry.a2)}>
+                  <button type="button" className="btn btn--primary" onClick={() => select(homeCountry.a2, false)}>
                     <span aria-hidden="true">{flagEmoji(homeCountry.a2)}</span> Start with {homeCountry.name}
                   </button>
                 )}
                 {(!homeCountry || getNationContent(homeCountry.a2)?.prayers[0].id !== 'en') && (
-                  <button type="button" className="btn btn--quiet" onClick={() => select('GB')}>
+                  <button type="button" className="btn btn--quiet" onClick={() => select('GB', false)}>
                     Start in English
                   </button>
                 )}
               </div>
+
+              {learningSummary.startedLanguages > 0 && (
+                <p className="welcome__journey">
+                  Learning journey started in <strong>{learningSummary.startedLanguages}</strong>{' '}
+                  {learningSummary.startedLanguages === 1 ? 'language' : 'languages'} ({learningSummary.completedTasks}{' '}
+                  {learningSummary.completedTasks === 1 ? 'step' : 'steps'} completed on this device).
+                </p>
+              )}
 
               <div className="welcome__leads">
                 <p className="welcome__leads-copy">
