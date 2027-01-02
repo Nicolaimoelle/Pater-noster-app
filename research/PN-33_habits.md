@@ -1,6 +1,6 @@
 # PN-33: Gentle daily habits without pressure
 
-Status: source-checked on 30 Dec 2026.
+Status: source-checked on 2 Jan 2027.
 
 **Every prayer text is marked NEEDS NATIVE-SPEAKER AND RIGHTS REVIEW.** Nothing here marks a text as reviewed.
 
@@ -12,7 +12,7 @@ Build question: Gentle daily habits without pressure
 - Confirmed: Material Design 3 recommends keeping notification text brief so it is not cut off: under 29 characters for titles, under 40 characters for collapsed body text, under 80 characters for expanded body text, and 1 to 2 buttons of 1 to 2 words each. | https://m3.material.io/foundations/content-design/notifications
 - Confirmed: Starting in Android 8.0 (API level 26), all notifications must be assigned to a channel, where users have final control over visual and auditory behaviour, and apps can assign notifications to system-wide categories such as `CATEGORY_REMINDER`. | https://developer.android.com/develop/ui/compose/notifications/channels
 - Confirmed: Android defines five channel importance levels ranging from `IMPORTANCE_NONE` (0; no sound, hidden from status bar and shade) and `IMPORTANCE_LOW` (no sound) up to `IMPORTANCE_HIGH` (4; sound and heads-up alert), and allows apps to link users directly to system channel settings via `ACTION_CHANNEL_NOTIFICATION_SETTINGS`. | https://developer.android.com/develop/ui/compose/notifications/channels
-- Confirmed: Apple's Human Interface Guidelines require user consent before sending any notifications; the system lets users customise notification styles and delivery times, and hide previews so only generic placeholder text such as "Reminder" (`hiddenPreviewsBodyPlaceholder`) appears. | https://developer.apple.com/design/human-interface-guidelines/notifications
+- Confirmed: Apple's Human Interface Guidelines require user consent before sending any notifications; the system lets users customise notification styles and delivery times, and hide previews so only the app icon, default title "Notification", and generic placeholder body text such as "Reminder" (`hiddenPreviewsBodyPlaceholder`) appear. | https://developer.apple.com/design/human-interface-guidelines/notifications
 - Confirmed: Apple states that app-icon badges must only show the number of unread notifications and should not be used to display unrelated numeric data. | https://developer.apple.com/design/human-interface-guidelines/notifications
 - Confirmed: Apple's Managing notifications guidelines instruct apps to build trust by accurately representing urgency, never using the Time Sensitive interruption level for marketing notifications, and providing an in-app settings screen so users can manage their notification choices. | https://developer.apple.com/design/human-interface-guidelines/managing-notifications
 - Confirmed: Apple's guidelines support Focus filters and Delivery scheduling (immediate alerts or a scheduled summary) and define a Passive interruption level for information people can view at their leisure without overriding scheduled delivery, Focus, or the Ring/Silent switch. | https://developer.apple.com/design/human-interface-guidelines/managing-notifications

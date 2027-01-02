@@ -1,6 +1,6 @@
 # Paternoster research index
 
-Updated 30 December 2026 (CET). Research for the Pater Noster app (Nicolaimoelle/Pater-noster-app, pull request #1 "Globe of the nations").
+Updated 2 January 2027 (CET). Research for the Pater Noster app (Nicolaimoelle/Pater-noster-app, pull request #1 "Globe of the nations").
 
 Folder: 11_Paternoster_App / 04_Packs_and_Docs / Research.
 [Open this Research folder in Drive](https://drive.google.com/drive/folders/171lbd_cS1LPL6WDdTSDvlaOHLvuDDvto)
@@ -39,5 +39,5 @@ Only Markdown guides named like \`PN-12_some_topic.md\` and carrying a separate 
 | PN-30: Best prayer and meditation apps: what they do well | Best prayer and meditation apps: what they do well | Source-checked; prayer texts still need native-speaker and rights review | 30 Dec 2026 | [Drive](https://drive.google.com/file/d/1OEfkNJMQ4GbrgpxrD68rEob4d-eszqKD/view) |
 | PN-31: User complaints about prayer and meditation apps | User complaints about prayer and meditation apps | Source-checked; prayer texts still need native-speaker and rights review | 30 Dec 2026 | [Drive](https://drive.google.com/file/d/12hq0ftEBGLs5YlS127vMEVdLVEzpcH6J/view) |
 | PN-32: First-time experience for people who do not usually pray | First-time experience for people who do not usually pray | Source-checked; prayer texts still need native-speaker and rights review | 30 Dec 2026 | [Drive](https://drive.google.com/file/d/169V6VrWLqJMXYM-guh1vbtC3XtCGtnmk/view) |
-| PN-33: Gentle daily habits without pressure | Gentle daily habits without pressure | Source-checked for Apple and Google notification guidelines; Daily Office PDF not accessible | 30 Dec 2026 | [Drive](https://drive.google.com/file/d/1m7WOvaCrsS1C8mrIEGuAyBryoubFkRqB/view) |
-| PN-34: Accessibility for prayer apps | Accessibility for prayer apps | Source-checked against W3C WCAG 2.2, WAI media, and Apple Accessibility HIG; 3D globe screen-reader rules not covered | 30 Dec 2026 | [Drive](https://drive.google.com/file/d/1eHdplyEi0kFtgjbHsO7RBubIVtSVzy90/view) |
+| PN-33: Gentle daily habits without pressure | Gentle daily habits without pressure | Source-checked against Material Design 3, Android notifications, and Apple HIG; Daily Office PDF not accessible | 2 Jan 2027 | [Drive](https://drive.google.com/file/d/1m7WOvaCrsS1C8mrIEGuAyBryoubFkRqB/view) |
+| PN-34: Accessibility for prayer apps | Accessibility for prayer apps | Source-checked against W3C WCAG 2.2, WAI media, and Apple Accessibility HIG; 3D globe screen-reader rules not covered | 2 Jan 2027 | [Drive](https://drive.google.com/file/d/1eHdplyEi0kFtgjbHsO7RBubIVtSVzy90/view) |
