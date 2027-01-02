@@ -1,11 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { Country } from '../data/nations';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { COUNTRIES, getCountry, type Country } from '../data/nations';
+import { shortCountryName } from '../lib/daily-nation';
 import {
   buildOpenChurchClaimUrl,
   EXCLUDED_PERSECUTION_RISK_COUNTRIES,
   filterChurchTuples,
   getCountryLeadCount,
   hasTopLeadsShard,
+  LEADS_INDEX,
   loadCountryLeadsFull,
   loadCountryLeadsPreview,
   type CompactChurchTuple,
@@ -13,16 +15,37 @@ import {
 
 interface Props {
   country: Country;
+  onChangeCountry?: (a2: string) => void;
 }
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 20;
 
-export default function ChurchLeadsSection({ country }: Props) {
-  const code = country.a2.toUpperCase();
-  const totalInCountry = getCountryLeadCount(code);
-  const usesTopPreview = hasTopLeadsShard(code);
+const SAFE_LEAD_COUNTRIES = COUNTRIES.filter(
+  (c) =>
+    !EXCLUDED_PERSECUTION_RISK_COUNTRIES.has(c.a2) &&
+    getCountryLeadCount(c.a2) > 0 &&
+    shortCountryName(c.name).trim().length > 0,
+).sort((a, b) => shortCountryName(a.name).localeCompare(shortCountryName(b.name), 'en'));
+
+export default function ChurchLeadsSection({ country, onChangeCountry }: Props) {
+  const [activeCode, setActiveCode] = useState(() => {
+    const upper = country.a2.toUpperCase();
+    return EXCLUDED_PERSECUTION_RISK_COUNTRIES.has(upper) || getCountryLeadCount(upper) === 0 ? 'DK' : upper;
+  });
+
+  useEffect(() => {
+    const upper = country.a2.toUpperCase();
+    if (!EXCLUDED_PERSECUTION_RISK_COUNTRIES.has(upper) && getCountryLeadCount(upper) > 0) {
+      setActiveCode(upper);
+    }
+  }, [country.a2]);
+
+  const activeCountry = getCountry(activeCode) ?? country;
+  const displayCountryName = shortCountryName(activeCountry.name);
+  const totalInCountry = getCountryLeadCount(activeCode);
+  const usesTopPreview = hasTopLeadsShard(activeCode);
+  const countrySelectId = useId();
   const searchInputId = useId();
-  const sectionRef = useRef<HTMLElement>(null);
 
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -31,13 +54,11 @@ export default function ChurchLeadsSection({ country }: Props) {
   const [loading, setLoading] = useState(totalInCountry > 0);
   const [loadingFull, setLoadingFull] = useState(false);
 
-  // Zero bytes of country lead shards fetched on initial above-the-fold page boot:
-  // load the country preview shard as soon as the card approaches the viewport (or on search focus).
   useEffect(() => {
     setQuery('');
     setLimit(PAGE_SIZE);
     setRows([]);
-    const needsTop = hasTopLeadsShard(code);
+    const needsTop = hasTopLeadsShard(activeCode);
     setHasFullShard(!needsTop);
 
     if (totalInCountry === 0) {
@@ -47,55 +68,30 @@ export default function ChurchLeadsSection({ country }: Props) {
     }
 
     let alive = true;
-    let started = false;
     setLoading(true);
     setLoadingFull(false);
 
-    const startLoad = () => {
-      if (started || !alive) return;
-      started = true;
-      loadCountryLeadsPreview(code)
-        .then((loaded) => {
-          if (!alive) return;
-          setRows(loaded);
-          if (!needsTop) setHasFullShard(true);
-          setLoading(false);
-        })
-        .catch(() => {
-          if (!alive) return;
-          setLoading(false);
-        });
-    };
-
-    const el = sectionRef.current;
-    let io: IntersectionObserver | null = null;
-    if (el && typeof IntersectionObserver !== 'undefined') {
-      io = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) {
-            io?.disconnect();
-            startLoad();
-          }
-        },
-        { rootMargin: '240px' },
-      );
-      io.observe(el);
-    } else {
-      startLoad();
-    }
+    loadCountryLeadsPreview(activeCode)
+      .then((loaded) => {
+        if (!alive) return;
+        setRows(loaded);
+        if (!needsTop) setHasFullShard(true);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setLoading(false);
+      });
 
     return () => {
       alive = false;
-      io?.disconnect();
     };
-  }, [code, totalInCountry]);
+  }, [activeCode, totalInCountry]);
 
-  // Load or upgrade to the full `<A2>.json` shard the moment the visitor focuses/types in search
-  // or requests more than the 80-church `*-top.json` preview.
   const ensureFullShard = () => {
     if ((hasFullShard && rows.length > 0) || loadingFull || totalInCountry === 0) return;
     setLoadingFull(true);
-    loadCountryLeadsFull(code)
+    loadCountryLeadsFull(activeCode)
       .then((full) => {
         setRows(full);
         setHasFullShard(true);
@@ -113,41 +109,60 @@ export default function ChurchLeadsSection({ country }: Props) {
     [rows, query, limit],
   );
 
-  if (EXCLUDED_PERSECUTION_RISK_COUNTRIES.has(code)) {
-    return null;
-  }
-
-  const unlistedUrl = buildOpenChurchClaimUrl({ countryName: country.name });
+  const unlistedUrl = buildOpenChurchClaimUrl({ countryName: displayCountryName });
   const formattedTotal = totalInCountry.toLocaleString('en-US');
+  const worldwideTotal = LEADS_INDEX.total.toLocaleString('en-US');
   const effectiveTotalMatches = !query.trim() && !hasFullShard ? totalInCountry : totalMatches;
   const canShowMore = matches.length < effectiveTotalMatches;
 
   return (
-    <section ref={sectionRef} id="free-websites" className="leads" aria-labelledby="free-websites-title">
+    <section id="free-websites" className="leads" aria-labelledby="free-websites-title">
       <header className="leads__head">
-        <p className="leads__eyebrow">Free Church Websites</p>
-        <h3 id="free-websites-title" className="leads__title">
+        <p className="leads__eyebrow">Free Church Websites · {worldwideTotal} Verified Worldwide</p>
+        <h2 id="free-websites-title" className="leads__title">
           {totalInCountry > 0
-            ? `${formattedTotal} ${totalInCountry === 1 ? 'church' : 'churches'} in ${country.name} without a website`
-            : `Free church websites in ${country.name}`}
-        </h3>
+            ? `${formattedTotal} ${totalInCountry === 1 ? 'church' : 'churches'} in ${displayCountryName} without a website`
+            : `Free church websites in ${displayCountryName}`}
+        </h2>
         <p className="leads__lede">
-          Serve at a church in {country.name}, or know the pastor? Create its complete free website &amp; Pastor App in
-          one tap.
+          Every congregation receives a fast smartphone website, an old-phone 2G edition, a printable A4 gate poster,
+          and a phone-first Pastor Studio — free forever, with no adverts and no lock-in.
         </p>
       </header>
 
-      {totalInCountry > 0 && (
-        <>
-          <div className="leads__search">
+      <div className="leads__controls">
+        <div className="leads__field">
+          <label className="leads__label" htmlFor={countrySelectId}>
+            Country
+          </label>
+          <select
+            id={countrySelectId}
+            className="search__input leads__select"
+            value={activeCode}
+            onChange={(e) => {
+              const next = e.target.value;
+              setActiveCode(next);
+              onChangeCountry?.(next);
+            }}
+          >
+            {SAFE_LEAD_COUNTRIES.map((c) => (
+              <option key={c.a2} value={c.a2}>
+                {shortCountryName(c.name)} ({getCountryLeadCount(c.a2).toLocaleString('en-US')})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {totalInCountry > 0 && (
+          <div className="leads__field">
             <label className="leads__label" htmlFor={searchInputId}>
-              Find a church in {country.name}
+              Church or town
             </label>
             <input
               id={searchInputId}
               type="search"
               className="search__input"
-              placeholder={`Search church name or town in ${country.name}…`}
+              placeholder="Search church or town…"
               value={query}
               onFocus={ensureFullShard}
               onChange={(e) => {
@@ -159,19 +174,23 @@ export default function ChurchLeadsSection({ country }: Props) {
               spellCheck={false}
             />
           </div>
+        )}
+      </div>
 
+      {totalInCountry > 0 && (
+        <>
           {loading && rows.length === 0 ? (
             <p className="leads__status" role="status">
-              Loading churches in {country.name}…
+              Loading churches in {displayCountryName}…
             </p>
           ) : matches.length > 0 ? (
             <>
               <p className="leads__count" aria-live="polite">
                 {query.trim()
                   ? loadingFull
-                    ? `Searching all ${formattedTotal} churches in ${country.name}…`
+                    ? `Searching all ${formattedTotal} churches in ${displayCountryName}…`
                     : `${totalMatches.toLocaleString('en-US')} matching ${totalMatches === 1 ? 'church' : 'churches'}`
-                  : `Showing ${matches.length.toLocaleString('en-US')} of ${formattedTotal} churches`}
+                  : `Showing ${matches.length.toLocaleString('en-US')} of ${formattedTotal} verified churches`}
               </p>
 
               <ul className="leads__list">
@@ -184,7 +203,7 @@ export default function ChurchLeadsSection({ country }: Props) {
                     name,
                     town,
                     street,
-                    countryName: country.name,
+                    countryName: displayCountryName,
                   });
                   return (
                     <li key={`${name}-${town}-${street}-${idx}`} className="leads__item">
@@ -199,7 +218,7 @@ export default function ChurchLeadsSection({ country }: Props) {
                         rel="noopener noreferrer"
                         aria-label={`Get free website for ${name}${town ? ` in ${town}` : ''}`}
                       >
-                        Get free website <span aria-hidden="true">→</span>
+                        Get free website
                       </a>
                     </li>
                   );
@@ -218,15 +237,15 @@ export default function ChurchLeadsSection({ country }: Props) {
                     }
                   }}
                 >
-                  Show more churches in {country.name}
+                  Show more churches
                 </button>
               )}
             </>
           ) : (
             <p className="leads__status">
               {loadingFull
-                ? `Searching all ${formattedTotal} churches in ${country.name}…`
-                : `No listed church matched “${query.trim()}” — you can still create its free website below.`}
+                ? `Searching all ${formattedTotal} churches in ${displayCountryName}…`
+                : `No listed church matched “${query.trim()}” — create its free website directly below.`}
             </p>
           )}
         </>
@@ -234,7 +253,7 @@ export default function ChurchLeadsSection({ country }: Props) {
 
       <div className="leads__footer">
         <a className="leads__unlisted" href={unlistedUrl} target="_blank" rel="noopener noreferrer">
-          Church not listed? Create a free website in {country.name} <span aria-hidden="true">→</span>
+          Church not listed? Create a free website in {displayCountryName}
         </a>
       </div>
     </section>

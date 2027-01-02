@@ -300,6 +300,17 @@ export default {
   async fetch(request: Request, env: WorkerEnv, _ctx?: WorkerExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
+    if (url.pathname === '/favicon.ico' && (request.method === 'GET' || request.method === 'HEAD')) {
+      if (env.ASSETS) {
+        const iconUrl = new URL('/icon.svg', url.origin);
+        return env.ASSETS.fetch(new Request(iconUrl.toString(), { method: request.method, headers: request.headers }));
+      }
+      return new Response(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#e5b84b"/></svg>',
+        { headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } },
+      );
+    }
+
     if (url.pathname === '/api/verify-recitation') {
       return handleVerifyRecitation(request, env);
     }

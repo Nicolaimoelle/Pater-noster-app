@@ -93,7 +93,7 @@ export function buildOpenChurchClaimUrl(params: {
     return `${OPENCHURCH_NEW_URL}?country=${encodeURIComponent(countryName)}`;
   }
 
-  return `${OPENCHURCH_NEW_URL}?name=${encodeURIComponent(name)}&city=${encodeURIComponent(town)}&country=${encodeURIComponent(countryName)}&area=${encodeURIComponent(street)}#claim-card`;
+  return `${OPENCHURCH_NEW_URL}?name=${encodeURIComponent(name)}&city=${encodeURIComponent(town)}&country=${encodeURIComponent(countryName)}&area=${encodeURIComponent(street)}`;
 }
 
 function foldSearchText(value: string): string {
@@ -179,6 +179,8 @@ function fetchTupleArray(path: string, cache: Map<string, Promise<CompactChurchT
   return req;
 }
 
+const LEADS_CACHE_VER = `v=${LEADS_INDEX.total}`;
+
 export function loadCountryLeadsPreview(a2: string): Promise<CompactChurchTuple[]> {
   const code = a2.trim().toUpperCase();
   if (getCountryLeadCount(code) === 0) return Promise.resolve([]);
@@ -186,7 +188,7 @@ export function loadCountryLeadsPreview(a2: string): Promise<CompactChurchTuple[
   const cachedFull = fullCache.get(code);
   if (cachedFull) return cachedFull;
   if (hasTopLeadsShard(code)) {
-    return fetchTupleArray(`${import.meta.env.BASE_URL}data/leads/${code}-top.json`, previewCache, code);
+    return fetchTupleArray(`${import.meta.env.BASE_URL}data/leads/${code}-top.json?${LEADS_CACHE_VER}`, previewCache, code);
   }
   return loadCountryLeadsFull(code);
 }
@@ -194,5 +196,5 @@ export function loadCountryLeadsPreview(a2: string): Promise<CompactChurchTuple[
 export function loadCountryLeadsFull(a2: string): Promise<CompactChurchTuple[]> {
   const code = a2.trim().toUpperCase();
   if (getCountryLeadCount(code) === 0) return Promise.resolve([]);
-  return fetchTupleArray(`${import.meta.env.BASE_URL}data/leads/${code}.json`, fullCache, code);
+  return fetchTupleArray(`${import.meta.env.BASE_URL}data/leads/${code}.json?${LEADS_CACHE_VER}`, fullCache, code);
 }
