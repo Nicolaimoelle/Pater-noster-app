@@ -13,17 +13,26 @@ const fold = (s: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
+const FEATURED_A2 = ['DK', 'KE', 'BR', 'PH', 'IT', 'DE'] as const;
+
 /** Every nation, including the small ones the map is too coarse to show. */
 export default function NationSearch({ onSelect, autoFocus = false }: Props) {
   const [q, setQ] = useState('');
   const id = useId();
+  const featured = useMemo(
+    () =>
+      FEATURED_A2.map((code) => COUNTRIES.find((c) => c.a2 === code)).filter(
+        (c): c is (typeof COUNTRIES)[number] => Boolean(c)
+      ),
+    []
+  );
   const results = useMemo(() => {
     const f = fold(q.trim());
-    if (!f) return [];
+    if (!f) return featured;
     return COUNTRIES.filter((c) => fold(c.name).includes(f) || fold(shortCountryName(c.name)).includes(f))
       .sort((a, b) => Number(!fold(cName(a.name)).startsWith(f)) - Number(!fold(cName(b.name)).startsWith(f)))
       .slice(0, 6);
-  }, [q]);
+  }, [featured, q]);
 
   return (
     <div className="search">
@@ -51,7 +60,7 @@ export default function NationSearch({ onSelect, autoFocus = false }: Props) {
         {q.trim() ? `${results.length} ${results.length === 1 ? 'nation' : 'nations'} found` : ''}
       </p>
       {results.length > 0 && (
-        <ul className="search__results">
+        <ul className="search__results" aria-label={q.trim() ? 'Matching nations' : 'Prepared nations'}>
           {results.map((c) => (
             <li key={c.a2}>
               <button
@@ -66,7 +75,11 @@ export default function NationSearch({ onSelect, autoFocus = false }: Props) {
                   {c.a2}
                 </span>
                 <span className="search__name">{shortCountryName(c.name)}</span>
-                {!hasOwnLanguage(c.a2) && <span className="search__tag">English for now</span>}
+                {hasOwnLanguage(c.a2) ? (
+                  <span className="search__tag">Own language</span>
+                ) : (
+                  <span className="search__tag">English for now</span>
+                )}
               </button>
             </li>
           ))}

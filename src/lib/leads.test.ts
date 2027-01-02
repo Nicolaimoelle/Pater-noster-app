@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildOpenChurchClaimUrl,
+  buildOpenChurchReadyUrl,
   compactChurchRow,
   EXCLUDED_PERSECUTION_RISK_COUNTRIES,
   filterChurchTuples,
@@ -137,6 +138,17 @@ describe('buildOpenChurchClaimUrl & filterChurchTuples', () => {
 
     expect(buildOpenChurchClaimUrl({ countryName: 'Denmark' })).toBe(
       'https://openchurch-africa.nicolaimoelgaard.workers.dev/new?country=Denmark',
+    );
+
+    expect(
+      buildOpenChurchReadyUrl({
+        a2: 'DK',
+        name: 'Sankt Ansgars Kirke',
+        town: 'Aabenraa',
+        street: 'Søndertorv 1',
+      }),
+    ).toBe(
+      'https://openchurch-africa.nicolaimoelgaard.workers.dev/ready/DK/sankt-ansgars-kirke-aabenraa?n=Sankt+Ansgars+Kirke&c=Aabenraa&a=S%C3%B8ndertorv+1',
     );
   });
 

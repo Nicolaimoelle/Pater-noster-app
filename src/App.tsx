@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import NationPanel from './components/NationPanel';
 import NationSearch from './components/NationSearch';
+import SacredHeartStage from './components/SacredHeartStage';
 import { getCountry, getNationContent, guessCountry, hasOwnLanguage } from './data/nations';
 import { parseChurchGreeting, parseCountryFromHash } from './lib/church';
 import { useCounts } from './lib/counts';
@@ -141,6 +142,18 @@ export default function App() {
   const totalLeadsFormatted = LEADS_INDEX.total.toLocaleString('en-US');
   const churchesCountry = getCountry(churchesA2) ?? getCountry('DK')!;
 
+  const homeSearchRef = useRef<HTMLDivElement>(null);
+  const jumpToSearch = useCallback(() => {
+    homeSearchRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(() => {
+      const input = homeSearchRef.current?.querySelector('input');
+      input?.focus({ preventScroll: true });
+    }, 360);
+  }, []);
+
+  const quickStartA2 = homeCountry ? homeCountry.a2 : 'GB';
+  const quickStartLabel = homeCountry ? `Start with ${shortCountryName(homeCountry.name)}` : 'Start in English';
+
   return (
     <div className="app">
       <header className="top">
@@ -179,177 +192,192 @@ export default function App() {
         </div>
       </header>
 
-      <main className={content ? 'stage stage--chosen' : 'stage'}>
-        <section className="world" aria-labelledby="title">
-          <div className="world__intro">
-            {church && <p className="world__church">Praying with {church}</p>}
-            <h1 id="title" className="title">
-              Pray the Our Father with the whole world
-            </h1>
-            <p className="lede">
-              Turn the globe or search any nation to pray the Lord’s Prayer in its own language.
-            </p>
-          </div>
+      {content ? (
+        <main className="stage stage--chosen">
+          <section className="world" aria-labelledby="title">
+            <div className="world__intro">
+              {church && <p className="world__church">Praying with {church}</p>}
+              <h1 id="title" className="title">
+                Pray the Our Father with the whole world
+              </h1>
+              <p className="lede">
+                Turn the globe or search any nation to pray the Lord’s Prayer in its own language.
+              </p>
+            </div>
 
-          <Suspense fallback={<div className="globe globe--loading" aria-hidden="true" />}>
-            <Globe
-              selected={selected}
-              prayed={counts.byNation}
-              isPrepared={hasOwnLanguage}
-              nameOf={nameOf}
-              onSelect={(a2) => select(a2, false)}
+            <Suspense fallback={<div className="globe globe--loading" aria-hidden="true" />}>
+              <Globe
+                selected={selected}
+                prayed={counts.byNation}
+                isPrepared={hasOwnLanguage}
+                nameOf={nameOf}
+                onSelect={(a2) => select(a2, false)}
+              />
+            </Suspense>
+
+            <ul className="legend" aria-label="Map key">
+              <li>
+                <span className="dot dot--ready" aria-hidden="true" /> Own language
+              </li>
+              <li>
+                <span className="dot dot--soon" aria-hidden="true" /> English for now
+              </li>
+              <li>
+                <span className="dot dot--prayed" aria-hidden="true" /> Prayed here
+              </li>
+            </ul>
+          </section>
+
+          <section className="side side--chosen" aria-label="Prayer">
+            <div className="mobile-bar">
+              <button type="button" className="mobile-bar__btn" onClick={clearSelection}>
+                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    d="M9.75 3.5L5.25 8l4.5 4.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                World globe
+              </button>
+              <button
+                type="button"
+                className="mobile-bar__btn"
+                aria-expanded={mobileSearchOpen}
+                onClick={() => setMobileSearchOpen((v) => !v)}
+              >
+                {mobileSearchOpen ? 'Close search' : 'Change nation'}
+              </button>
+            </div>
+
+            {mobileSearchOpen && (
+              <div className="mobile-search">
+                <NationSearch
+                  autoFocus
+                  onSelect={(a2) => {
+                    setMobileSearchOpen(false);
+                    select(a2, false);
+                  }}
+                />
+              </div>
+            )}
+
+            <div className="desktop-search">
+              <NationSearch onSelect={(a2) => select(a2, false)} />
+            </div>
+
+            <NationPanel
+              key={content.country.a2}
+              content={content}
+              prayedHere={counts.byNation[content.country.a2] ?? 0}
+              homeCountryA2={home}
+              initialLearnOpen={openLearnOnSelect}
+              onSelectNation={select}
+              onOpenChurches={openChurchesDrawer}
+              onPray={() => {
+                const next = pray(content.country.a2);
+                return { total: next.total, here: next.byNation[content.country.a2] };
+              }}
             />
-          </Suspense>
+          </section>
+        </main>
+      ) : (
+        <main className="home-main">
+          <SacredHeartStage
+            selected={selected}
+            churchGreeting={church}
+            prayed={counts.byNation}
+            isPrepared={hasOwnLanguage}
+            nameOf={nameOf}
+            onSelectNation={(a2) => select(a2, false)}
+            quickStartLabel={quickStartLabel}
+            quickStartA2={quickStartA2}
+            onJumpToSearch={jumpToSearch}
+          />
 
-          <ul className="legend" aria-label="Map key">
-            <li>
-              <span className="dot dot--ready" aria-hidden="true" /> Own language
-            </li>
-            <li>
-              <span className="dot dot--soon" aria-hidden="true" /> English for now
-            </li>
-            <li>
-              <span className="dot dot--prayed" aria-hidden="true" /> Prayed here
-            </li>
-          </ul>
-        </section>
+          <section ref={homeSearchRef} className="home-below" aria-label="Search nations and beginner guide">
+            <div className="home-below__search">
+              <NationSearch onSelect={(a2) => select(a2, false)} />
+            </div>
 
-        <section className={content ? 'side side--chosen' : 'side'} aria-label="Prayer">
-          {content ? (
-            <>
-              <div className="mobile-bar">
-                <button type="button" className="mobile-bar__btn" onClick={clearSelection}>
-                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                    <path
-                      d="M9.75 3.5L5.25 8l4.5 4.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                  World globe
-                </button>
+            <article className="welcome">
+              <figure className="welcome__media">
+                <img
+                  src={`${import.meta.env.BASE_URL}images/cloister-dawn.webp`}
+                  alt="Morning light entering a quiet stone cloister courtyard"
+                  width={960}
+                  height={540}
+                  loading="lazy"
+                  decoding="async"
+                />
+              </figure>
+
+              <div className="welcome__body">
+                <h2 className="welcome__title">New to this prayer?</h2>
+                <p>
+                  The Our Father — also called the Lord’s Prayer — is the prayer Jesus taught his friends. Christians
+                  in almost every country pray it, and it takes about half a minute.
+                </p>
+
+                <div className="welcome__actions">
+                  {homeCountry && (
+                    <button type="button" className="btn btn--primary" onClick={() => select(homeCountry.a2, false)}>
+                      <span className="crest crest--sm crest--on-gold" aria-hidden="true">
+                        {homeCountry.a2}
+                      </span>
+                      Start with {shortCountryName(homeCountry.name)}
+                    </button>
+                  )}
+                  {(!homeCountry || getNationContent(homeCountry.a2)?.prayers[0].id !== 'en') && (
+                    <button type="button" className="btn btn--quiet" onClick={() => select('GB', false)}>
+                      Start in English
+                    </button>
+                  )}
+                </div>
+
                 <button
                   type="button"
-                  className="mobile-bar__btn"
-                  aria-expanded={mobileSearchOpen}
-                  onClick={() => setMobileSearchOpen((v) => !v)}
+                  className="daily-invite"
+                  onClick={() => select(dailyInvite.a2, false)}
                 >
-                  {mobileSearchOpen ? 'Close search' : 'Change nation'}
+                  <span className="crest crest--sm" aria-hidden="true">
+                    {dailyInvite.a2}
+                  </span>
+                  <span className="daily-invite__body">
+                    <span className="daily-invite__kicker">Today’s world prayer</span>
+                    <span className="daily-invite__name">
+                      {dailyInvite.countryName} · {dailyInvite.endonym}
+                    </span>
+                  </span>
+                  <span className="daily-invite__action">Open</span>
                 </button>
-              </div>
 
-              {mobileSearchOpen && (
-                <div className="mobile-search">
-                  <NationSearch
-                    autoFocus
-                    onSelect={(a2) => {
-                      setMobileSearchOpen(false);
-                      select(a2, false);
-                    }}
-                  />
-                </div>
-              )}
-
-              <div className="desktop-search">
-                <NationSearch onSelect={(a2) => select(a2, false)} />
-              </div>
-
-              <NationPanel
-                key={content.country.a2}
-                content={content}
-                prayedHere={counts.byNation[content.country.a2] ?? 0}
-                homeCountryA2={home}
-                initialLearnOpen={openLearnOnSelect}
-                onSelectNation={select}
-                onOpenChurches={openChurchesDrawer}
-                onPray={() => {
-                  const next = pray(content.country.a2);
-                  return { total: next.total, here: next.byNation[content.country.a2] };
-                }}
-              />
-            </>
-          ) : (
-            <>
-              <NationSearch onSelect={(a2) => select(a2, false)} />
-
-              <article className="welcome">
-                <figure className="welcome__media">
-                  <img
-                    src={`${import.meta.env.BASE_URL}images/cloister-dawn.webp`}
-                    alt="Morning light entering a quiet stone cloister courtyard"
-                    width={960}
-                    height={540}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </figure>
-
-                <div className="welcome__body">
-                  <h2 className="welcome__title">New to this prayer?</h2>
-                  <p>
-                    The Our Father — also called the Lord’s Prayer — is the prayer Jesus taught his friends. Christians
-                    in almost every country pray it, and it takes about half a minute.
+                {learningSummary.startedLanguages > 0 && (
+                  <p className="welcome__journey">
+                    Learning started in <strong>{learningSummary.startedLanguages}</strong>{' '}
+                    {learningSummary.startedLanguages === 1 ? 'language' : 'languages'} ({learningSummary.completedTasks}{' '}
+                    {learningSummary.completedTasks === 1 ? 'step' : 'steps'} on this device).
                   </p>
+                )}
 
-                  <div className="welcome__actions">
-                    {homeCountry && (
-                      <button type="button" className="btn btn--primary" onClick={() => select(homeCountry.a2, false)}>
-                        <span className="crest crest--sm crest--on-gold" aria-hidden="true">
-                          {homeCountry.a2}
-                        </span>
-                        Start with {shortCountryName(homeCountry.name)}
-                      </button>
-                    )}
-                    {(!homeCountry || getNationContent(homeCountry.a2)?.prayers[0].id !== 'en') && (
-                      <button type="button" className="btn btn--quiet" onClick={() => select('GB', false)}>
-                        Start in English
-                      </button>
-                    )}
-                  </div>
-
+                <div className="welcome__leads">
                   <button
                     type="button"
-                    className="daily-invite"
-                    onClick={() => select(dailyInvite.a2, false)}
+                    className="quiet-link quiet-link--gold"
+                    onClick={() => openChurchesDrawer()}
                   >
-                    <span className="crest crest--sm" aria-hidden="true">
-                      {dailyInvite.a2}
-                    </span>
-                    <span className="daily-invite__body">
-                      <span className="daily-invite__kicker">Today’s world prayer</span>
-                      <span className="daily-invite__name">
-                        {dailyInvite.countryName} · {dailyInvite.endonym}
-                      </span>
-                    </span>
-                    <span className="daily-invite__action">Open</span>
+                    Know a church without a website? Open its ready-made free website ({totalLeadsFormatted} verified
+                    churches)
                   </button>
-
-                  {learningSummary.startedLanguages > 0 && (
-                    <p className="welcome__journey">
-                      Learning started in <strong>{learningSummary.startedLanguages}</strong>{' '}
-                      {learningSummary.startedLanguages === 1 ? 'language' : 'languages'} ({learningSummary.completedTasks}{' '}
-                      {learningSummary.completedTasks === 1 ? 'step' : 'steps'} on this device).
-                    </p>
-                  )}
-
-                  <div className="welcome__leads">
-                    <button
-                      type="button"
-                      className="quiet-link quiet-link--gold"
-                      onClick={() => openChurchesDrawer()}
-                    >
-                      Know a church without a website? Gift or create one free ({totalLeadsFormatted} verified churches)
-                    </button>
-                  </div>
                 </div>
-              </article>
-            </>
-          )}
-        </section>
-      </main>
+              </div>
+            </article>
+          </section>
+        </main>
+      )}
 
       <footer className="foot">
         <p>Your prayer count stays on this device. No account, no tracking.</p>
