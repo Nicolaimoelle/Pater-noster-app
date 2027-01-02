@@ -15,11 +15,25 @@ export interface GlobeProps {
   onSelect: (a2: string) => void;
 }
 
+/**
+ * Small islands and microstates missing or sub-pixel on 110m polygons,
+ * rendered as subtle tappable gold pins when facing the viewer.
+ */
+const MICRO_PINS: ReadonlyArray<{ a2: string; coords: [number, number] }> = [
+  { a2: 'VA', coords: [12.4534, 41.9029] },
+  { a2: 'MT', coords: [14.3754, 35.9375] },
+  { a2: 'CV', coords: [-23.6052, 15.1201] },
+  { a2: 'MU', coords: [57.5522, -20.3484] },
+  { a2: 'WS', coords: [-172.1046, -13.759] },
+  { a2: 'TO', coords: [-175.1982, -21.1789] },
+  { a2: 'FJ', coords: [178.065, -17.7134] },
+  { a2: 'SG', coords: [103.8198, 1.3521] },
+];
+
 const TILT_LIMIT = 55;
 const START: [number, number] = [-12, -32]; // Europe and Africa facing the viewer
-/** The idle spin waits until the page has settled, so it never competes with loading. */
 const SPIN_DELAY_MS = 5000;
-const SPIN_FRAME_MS = 33; // ~30 fps is plenty for a slow drift and saves battery
+const SPIN_FRAME_MS = 33;
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -34,7 +48,7 @@ function loadWorld(): Promise<Nation[]> {
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const clampTilt = (v: number) => Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, v));
 
-/** Centre of a nation's largest landmass, not of all its islands and territories together. */
+/** Centre of a nation's largest landmass, or fallback pin coordinates for microstates. */
 function mainCentroid(n: Nation): [number, number] {
   const g = n.geometry;
   if (g.type !== 'MultiPolygon') return geoCentroid(n);
@@ -51,7 +65,11 @@ function mainCentroid(n: Nation): [number, number] {
   return best ? geoCentroid(best) : geoCentroid(n);
 }
 
-/** Canvas needs real colour strings; read them from the shared design tokens. */
+function findMicroPinCoords(a2?: string): [number, number] | null {
+  if (!a2) return null;
+  return MICRO_PINS.find((p) => p.a2 === a2)?.coords ?? null;
+}
+
 function readPalette() {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
@@ -83,6 +101,7 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
   const [size, setSize] = useState(0);
   const [nations, setNations] = useState<Nation[]>([]);
   const [tip, setTip] = useState<{ a2: string; x: number; y: number } | null>(null);
+  const [driftPaused, setDriftPaused] = useState(reducedMotion);
 
   useEffect(() => {
     let alive = true;
@@ -109,7 +128,6 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
   const radius = size * 0.46;
   const palette = useMemo(() => (typeof document === 'undefined' ? null : readPalette()), []);
 
-  // Latest colour inputs, read inside draw() without re-creating it.
   const look = useRef({ selected, prayed, isPrepared });
   look.current = { selected, prayed, isPrepared };
 
@@ -193,10 +211,32 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
       ctx.stroke();
     }
 
+    // Subtle micro-pins for Vatican City, Malta, Pacific & Atlantic island nations.
+    const viewCenter: [number, number] = [-rot.current[0], -rot.current[1]];
+    for (const pin of MICRO_PINS) {
+      if (geoDistance(pin.coords, viewCenter) >= Math.PI / 2 - 0.14) continue;
+      const xy = projection(pin.coords);
+      if (!xy) continue;
+      const isPinSel = pin.a2 === sel;
+      const isPinHover = pin.a2 === hoverA2.current;
+      const isPinPrayed = Boolean(done[pin.a2]);
+      ctx.beginPath();
+      ctx.arc(xy[0], xy[1], isPinSel || isPinHover ? 4.2 : 3, 0, Math.PI * 2);
+      ctx.fillStyle = isPinSel
+        ? palette.selected
+        : isPinPrayed || isPinHover
+          ? palette.prayedHover
+          : palette.readyHover;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = palette.edge;
+      ctx.stroke();
+    }
+
     const b = beacon.current;
     const at = beaconAt.current;
     if (b) {
-      const facing = at && geoDistance(at, [-rot.current[0], -rot.current[1]]) < Math.PI / 2 - 0.12;
+      const facing = at && geoDistance(at, viewCenter) < Math.PI / 2 - 0.12;
       const xy = facing ? projection(at) : null;
       if (xy) {
         b.style.transform = `translate(${xy[0].toFixed(1)}px, ${xy[1].toFixed(1)}px)`;
@@ -209,13 +249,12 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
 
   const prevSelected = useRef(selected);
 
-  // Redraw when the picture changes: data, size, selection or prayed nations.
   useLayoutEffect(() => {
     if (nations.length && !initializedSelection.current) {
       initializedSelection.current = true;
       prevSelected.current = selected;
       const n = selected ? nations.find((x) => x.properties.a2 === selected) : undefined;
-      beaconAt.current = n ? mainCentroid(n) : null;
+      beaconAt.current = n ? mainCentroid(n) : findMicroPinCoords(selected);
       if (beaconAt.current) {
         const [lon, lat] = beaconAt.current;
         rot.current = [-lon, clampTilt(-lat)];
@@ -225,23 +264,22 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     draw();
   }, [draw, nations, selected, prayed]);
 
-  // Turn the chosen nation to face the viewer when changed after initial load.
   useEffect(() => {
     if (!nations.length) return;
     if (prevSelected.current === selected) return;
     prevSelected.current = selected;
 
     const n = selected ? nations.find((x) => x.properties.a2 === selected) : undefined;
+    const targetCoords = n ? mainCentroid(n) : findMicroPinCoords(selected);
     const hadBeacon = beaconAt.current !== null;
-    beaconAt.current = n ? mainCentroid(n) : null;
-    if (!n) {
+    beaconAt.current = targetCoords;
+    if (!targetCoords) {
       if (hadBeacon) draw();
       return;
     }
-    const [lon, lat] = beaconAt.current!;
+    const [lon, lat] = targetCoords;
     const from = rot.current;
     let toL = -lon;
-    // Take the short way round.
     while (toL - from[0] > 180) toL -= 360;
     while (toL - from[0] < -180) toL += 360;
     const to: [number, number] = [toL, clampTilt(-lat)];
@@ -254,14 +292,13 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     flight.current = { from: [...from], to, start: performance.now(), dur: 650 + Math.min(dist, 180) * 4 };
   }, [selected, nations, draw]);
 
-  // One animation loop: flights to a chosen nation, and a slow idle drift.
   useEffect(() => {
     if (!nations.length || !size) return;
     let raf = 0;
     let spinTimer: ReturnType<typeof setTimeout> | null = null;
     let last = performance.now();
     let lastSpinDraw = 0;
-    const still = reducedMotion();
+    const still = reducedMotion() || driftPaused;
 
     const tick = (now: number) => {
       const dt = Math.min(now - last, 64);
@@ -273,7 +310,7 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
         rot.current = [f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k];
         if (t >= 1) flight.current = null;
         draw();
-        if (t < 1 || !selected) {
+        if (t < 1 || (!selected && !still)) {
           raf = requestAnimationFrame(tick);
         }
         return;
@@ -303,9 +340,9 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
       if (spinTimer !== null) clearTimeout(spinTimer);
       cancelAnimationFrame(raf);
     };
-  }, [draw, nations.length, selected, size]);
+  }, [draw, driftPaused, nations.length, selected, size]);
 
-  /** Which nation is under a screen point, if any. */
+  /** Which nation or microstate pin is under a screen point, if any. */
   const nationAt = (clientX: number, clientY: number): string | null => {
     const box = canvas.current?.getBoundingClientRect();
     if (!box || !size) return null;
@@ -313,10 +350,28 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     const y = clientY - box.top;
     if (Math.hypot(x - size / 2, y - size / 2) > radius) return null;
     projection.scale(radius).translate([size / 2, size / 2]).rotate(rot.current);
+
+    // Check microstate pins first with a comfortable 14px pointer radius.
+    const viewCenter: [number, number] = [-rot.current[0], -rot.current[1]];
+    for (const pin of MICRO_PINS) {
+      if (geoDistance(pin.coords, viewCenter) >= Math.PI / 2 - 0.14) continue;
+      const xy = projection(pin.coords);
+      if (xy && Math.hypot(x - xy[0], y - xy[1]) <= 14) {
+        return pin.a2;
+      }
+    }
+
     const ll = projection.invert?.([x, y]);
     if (!ll) return null;
     for (const n of nations) if (n.properties.a2 && geoContains(n, ll)) return n.properties.a2;
     return null;
+  };
+
+  const nudgeRotation = (dLon: number, dLat: number) => {
+    flight.current = null;
+    idleUntil.current = performance.now() + 8000;
+    rot.current = [rot.current[0] + dLon, clampTilt(rot.current[1] + dLat)];
+    draw();
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -344,7 +399,7 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
         e.currentTarget.setPointerCapture(e.pointerId);
         setHover(null);
       }
-      const k = 75 / radius; // degrees per pixel, so the surface follows the finger
+      const k = 75 / radius;
       rot.current = [rot.current[0] + dx * k, clampTilt(rot.current[1] - dy * k)];
       d.x = e.clientX;
       d.y = e.clientY;
@@ -367,7 +422,7 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
-    const step = 8;
+    const step = 10;
     const moves: Record<string, [number, number]> = {
       ArrowLeft: [step, 0],
       ArrowRight: [-step, 0],
@@ -378,40 +433,65 @@ export default function Globe({ selected, prayed, isPrepared, nameOf, onSelect }
     if (!m) return;
     e.preventDefault();
     e.currentTarget.dataset.keys = '';
-    flight.current = null;
-    idleUntil.current = performance.now() + 8000;
-    rot.current = [rot.current[0] + m[0], clampTilt(rot.current[1] + m[1])];
-    draw();
+    nudgeRotation(m[0], m[1]);
   };
 
   return (
-    <div className="globe" ref={wrap}>
-      <div className="globe__halo" aria-hidden="true" />
-      <div className="globe__ocean" aria-hidden="true" />
-      <canvas
-        ref={canvas}
-        className="globe__canvas"
-        style={{ width: size || '100%', height: size || '100%' }}
-        role="img"
-        aria-label="Globe of the nations. Drag or use the arrow keys to turn it. To choose a nation with the keyboard, use the search."
-        tabIndex={0}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onPointerLeave={() => setHover(null)}
-        onKeyDown={onKeyDown}
-      />
-      <div className="globe__light" aria-hidden="true" />
-      <div ref={beacon} className="beacon" style={{ visibility: 'hidden' }} aria-hidden="true">
-        <span className="beacon__pulse" />
-        <span className="beacon__dot" />
-      </div>
-      {tip && (
-        <div className="globe__tip" style={{ transform: `translate(${tip.x}px, ${tip.y}px)` }} aria-hidden="true">
-          {nameOf(tip.a2)}
+    <div className="globe-stage">
+      <div className="globe" ref={wrap}>
+        <div className="globe__halo" aria-hidden="true" />
+        <div className="globe__ocean" aria-hidden="true" />
+        <canvas
+          ref={canvas}
+          className="globe__canvas"
+          style={{ width: size || '100%', height: size || '100%' }}
+          role="img"
+          aria-label="Globe of the nations. Drag, tap the turn buttons below, or use the arrow keys to rotate. Use Find a nation to choose any country by name."
+          tabIndex={0}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onPointerLeave={() => setHover(null)}
+          onKeyDown={onKeyDown}
+        />
+        <div className="globe__light" aria-hidden="true" />
+        <div ref={beacon} className="beacon" style={{ visibility: 'hidden' }} aria-hidden="true">
+          <span className="beacon__pulse" />
+          <span className="beacon__dot" />
         </div>
-      )}
+        {tip && (
+          <div className="globe__tip" style={{ transform: `translate(${tip.x}px, ${tip.y}px)` }} aria-hidden="true">
+            {nameOf(tip.a2)}
+          </div>
+        )}
+      </div>
+
+      {/* WCAG 2.2 SC 2.5.7 single-tap pointer alternative & SC 2.2.2 motion pause */}
+      <div className="globe__controls" role="group" aria-label="Turn globe without dragging">
+        <button type="button" className="globe__ctrl" onClick={() => nudgeRotation(24, 0)} aria-label="Turn globe west">
+          West
+        </button>
+        <button type="button" className="globe__ctrl" onClick={() => nudgeRotation(0, -14)} aria-label="Tilt globe north">
+          North
+        </button>
+        <button type="button" className="globe__ctrl" onClick={() => nudgeRotation(0, 14)} aria-label="Tilt globe south">
+          South
+        </button>
+        <button type="button" className="globe__ctrl" onClick={() => nudgeRotation(-24, 0)} aria-label="Turn globe east">
+          East
+        </button>
+        {!selected && (
+          <button
+            type="button"
+            className="globe__ctrl"
+            aria-pressed={driftPaused}
+            onClick={() => setDriftPaused((p) => !p)}
+          >
+            {driftPaused ? 'Spin' : 'Pause'}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

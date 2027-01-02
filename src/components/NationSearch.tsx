@@ -1,8 +1,10 @@
 import { useId, useMemo, useState } from 'react';
-import { COUNTRIES, flagEmoji, hasOwnLanguage } from '../data/nations';
+import { COUNTRIES, hasOwnLanguage } from '../data/nations';
+import { shortCountryName } from '../lib/daily-nation';
 
 interface Props {
   onSelect: (a2: string) => void;
+  autoFocus?: boolean;
 }
 
 const fold = (s: string) =>
@@ -12,14 +14,14 @@ const fold = (s: string) =>
     .toLowerCase();
 
 /** Every nation, including the small ones the map is too coarse to show. */
-export default function NationSearch({ onSelect }: Props) {
+export default function NationSearch({ onSelect, autoFocus = false }: Props) {
   const [q, setQ] = useState('');
   const id = useId();
   const results = useMemo(() => {
     const f = fold(q.trim());
     if (!f) return [];
-    return COUNTRIES.filter((c) => fold(c.name).includes(f))
-      .sort((a, b) => Number(!fold(a.name).startsWith(f)) - Number(!fold(b.name).startsWith(f)))
+    return COUNTRIES.filter((c) => fold(c.name).includes(f) || fold(shortCountryName(c.name)).includes(f))
+      .sort((a, b) => Number(!fold(cName(a.name)).startsWith(f)) - Number(!fold(cName(b.name)).startsWith(f)))
       .slice(0, 6);
   }, [q]);
 
@@ -34,6 +36,7 @@ export default function NationSearch({ onSelect }: Props) {
         type="search"
         placeholder="Type a country, e.g. Kenya"
         autoComplete="off"
+        autoFocus={autoFocus}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
@@ -59,8 +62,10 @@ export default function NationSearch({ onSelect }: Props) {
                   setQ('');
                 }}
               >
-                <span aria-hidden="true">{flagEmoji(c.a2)}</span>
-                <span className="search__name">{c.name}</span>
+                <span className="crest crest--sm" aria-hidden="true">
+                  {c.a2}
+                </span>
+                <span className="search__name">{shortCountryName(c.name)}</span>
                 {!hasOwnLanguage(c.a2) && <span className="search__tag">English for now</span>}
               </button>
             </li>
@@ -70,4 +75,8 @@ export default function NationSearch({ onSelect }: Props) {
       {q.trim() && results.length === 0 && <p className="search__empty">No nation found with that name.</p>}
     </div>
   );
+}
+
+function cName(name: string): string {
+  return shortCountryName(name);
 }

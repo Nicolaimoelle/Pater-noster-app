@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { flagEmoji } from '../data/nations';
 import type { PrayerText } from '../data/prayers';
 import { SEGMENTS, type SegmentId } from '../data/segments';
+import { shortCountryName } from '../lib/daily-nation';
 import {
   buildLearningPathways,
   buildMemoryVeilTokens,
@@ -31,7 +31,7 @@ export interface LearnPrayerCoachProps {
 }
 
 interface VerificationDisplay extends RecitationEvaluationResult {
-  engine: 'elevenlabs-scribe-v3' | 'device';
+  engine: 'cloud' | 'device';
   transcript?: string;
 }
 
@@ -92,7 +92,7 @@ export default function LearnPrayerCoach({
     return next === 'done' ? 'echo' : next;
   });
 
-  // Task 1: Echo state
+  // Step 1: Echo state
   const [echoSpeed, setEchoSpeed] = useState<EchoSpeed>(0.75);
   const hasGuide = useMemo(
     () => Object.values(prayer.lines).some((line) => Boolean(line && hasNonLatinScript(line))),
@@ -102,11 +102,11 @@ export default function LearnPrayerCoach({
   const [echoedSegments, setEchoedSegments] = useState<ReadonlySet<SegmentId>>(() => new Set());
   const singleEcho = useSingleLineEcho();
 
-  // Task 2: Memory veil state
+  // Step 2: Memory veil state
   const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [peekAll, setPeekAll] = useState(false);
 
-  // Task 3: Speak or Sing verifier state
+  // Step 3: Speak or sing verifier state
   const [isCapturing, setIsCapturing] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [captureSec, setCaptureSec] = useState(0);
@@ -115,8 +115,6 @@ export default function LearnPrayerCoach({
   const [verification, setVerification] = useState<VerificationDisplay | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
 
-  const guideToggleId = useId();
-  const speakGuideToggleId = useId();
   const tabBaseId = useId();
 
   const lines = useMemo(
@@ -131,7 +129,6 @@ export default function LearnPrayerCoach({
 
   const allSegmentIds = useMemo(() => lines.map((l) => l.seg.id), [lines]);
 
-  // Refs for microphone, MediaRecorder, Web Audio cadence analyser, and live SpeechRecognition
   const isCapturingRef = useRef(false);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -210,7 +207,6 @@ export default function LearnPrayerCoach({
     setCaptureSec(0);
   }, [stopCaptureResources]);
 
-  // Reset per-language transient state when switching prayers or nations
   useEffect(() => {
     singleEcho.stopEcho();
     cancelCapture();
@@ -248,7 +244,7 @@ export default function LearnPrayerCoach({
     [lines.length, progress.echoed, completeEcho, prayer.id],
   );
 
-  const handleEchoLineClick = (idx: number) => {
+  const handleEchoLineClick = (idx: number, speedOverride?: EchoSpeed) => {
     const item = lines[idx];
     if (!item) return;
     if (singleEcho.activeLineIndex === idx) {
@@ -262,7 +258,7 @@ export default function LearnPrayerCoach({
       lineIndex: idx,
       text: item.text,
       allSegments: allSegmentIds,
-      speed: echoSpeed,
+      speed: speedOverride ?? echoSpeed,
       userRecording,
     });
   };
@@ -328,7 +324,6 @@ export default function LearnPrayerCoach({
         }
       };
 
-      // Web Audio AnalyserNode for live voice-level feedback and singing cadence verification
       const nowMs = performance.now();
       startedAtMsRef.current = nowMs;
       cadenceRef.current = {
@@ -396,7 +391,6 @@ export default function LearnPrayerCoach({
         cad.prevRms = rms * 0.6 + cad.prevRms * 0.4;
       }, SAMPLE_INTERVAL_MS);
 
-      // Parallel live on-device SpeechRecognition (lights up petitions live & provides offline fallback)
       const SpeechRec = getBrowserSpeechRecognition();
       if (SpeechRec) {
         try {
@@ -443,9 +437,7 @@ export default function LearnPrayerCoach({
             }
           };
 
-          rec.onerror = () => {
-            // Non-fatal: ElevenLabs Scribe v3 + Web Audio cadence will still verify on finish.
-          };
+          rec.onerror = () => {};
 
           recognitionRef.current = rec;
           rec.start();
@@ -461,7 +453,7 @@ export default function LearnPrayerCoach({
     } catch {
       cancelCapture();
       setMicError(
-        'Microphone access was not granted. Allow microphone access in your browser settings to verify your spoken or sung prayer.',
+        'Microphone access was not granted. Allow microphone access in your browser settings to check your spoken or sung prayer.',
       );
     }
   };
@@ -549,7 +541,6 @@ export default function LearnPrayerCoach({
         if (res.ok) {
           const data = (await res.json()) as {
             ok?: boolean;
-            engine?: string;
             transcript?: string;
             completenessPct?: number;
             lineScores?: LineMatchScore[];
@@ -560,7 +551,7 @@ export default function LearnPrayerCoach({
           };
           if (data && data.ok && Array.isArray(data.lineScores) && typeof data.completenessPct === 'number') {
             finalDisplay = {
-              engine: 'elevenlabs-scribe-v3',
+              engine: 'cloud',
               transcript: data.transcript,
               completenessPct: data.completenessPct,
               lineScores: data.lineScores,
@@ -586,7 +577,10 @@ export default function LearnPrayerCoach({
     setIsVerifying(false);
   };
 
-  const pathways = useMemo(() => buildLearningPathways(store, homeCountryA2 ?? countryA2), [store, homeCountryA2, countryA2]);
+  const pathways = useMemo(
+    () => buildLearningPathways(store, homeCountryA2 ?? countryA2),
+    [store, homeCountryA2, countryA2],
+  );
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -606,7 +600,7 @@ export default function LearnPrayerCoach({
 
   return (
     <section className="coach" aria-label={`Learn and speak the Our Father in ${prayer.english}`}>
-      <div className="coach__tabs" role="tablist" aria-label="Learning tasks">
+      <div className="coach__tabs" role="tablist" aria-label="Learning steps">
         <button
           id={`${tabBaseId}-tab-echo`}
           type="button"
@@ -665,11 +659,11 @@ export default function LearnPrayerCoach({
           <span className={progress.spokenFull ? 'coach__step is-done' : 'coach__step'} aria-hidden="true">
             {progress.spokenFull ? '✓' : '3'}
           </span>
-          <span>Speak or Sing</span>
+          <span>Speak</span>
         </button>
       </div>
 
-      {/* ---------------- TASK 1: ECHO ---------------- */}
+      {/* ---------------- STEP 1: ECHO ---------------- */}
       {activeTask === 'echo' && (
         <div
           id={`${tabBaseId}-panel-echo`}
@@ -681,7 +675,7 @@ export default function LearnPrayerCoach({
             <div className="coach__speeds" role="group" aria-label="Echo speed">
               <button
                 type="button"
-                className="chip"
+                className="aid-pill"
                 aria-pressed={echoSpeed === 0.75}
                 onClick={() => setEchoSpeed(0.75)}
               >
@@ -689,7 +683,7 @@ export default function LearnPrayerCoach({
               </button>
               <button
                 type="button"
-                className="chip"
+                className="aid-pill"
                 aria-pressed={echoSpeed === 1}
                 onClick={() => setEchoSpeed(1)}
               >
@@ -698,16 +692,14 @@ export default function LearnPrayerCoach({
             </div>
 
             {hasGuide && (
-              <label className="switch coach__switch" htmlFor={guideToggleId}>
-                <input
-                  id={guideToggleId}
-                  type="checkbox"
-                  checked={showGuide}
-                  onChange={(e) => setShowGuide(e.target.checked)}
-                />
-                <span className="switch__track" aria-hidden="true" />
-                Show speaking guide
-              </label>
+              <button
+                type="button"
+                className="aid-pill"
+                aria-pressed={showGuide}
+                onClick={() => setShowGuide((v) => !v)}
+              >
+                Guide
+              </button>
             )}
           </div>
 
@@ -739,7 +731,7 @@ export default function LearnPrayerCoach({
                     aria-label={
                       isPlaying
                         ? `Stop line ${idx + 1}`
-                        : `Play line ${idx + 1} at ${echoSpeed === 0.75 ? '0.75 times slow' : 'normal'} speed`
+                        : `Play line ${idx + 1} at ${echoSpeed === 0.75 ? 'slow' : 'normal'} speed`
                     }
                   >
                     <span className="coach__play-glyph" aria-hidden="true">
@@ -749,7 +741,7 @@ export default function LearnPrayerCoach({
                       <span className="prayer__text">{text}</span>
                       {showGuide && guide && (
                         <span className="coach__guide" lang="en" dir="ltr">
-                          <span className="coach__guide-tag">Speaking guide</span> {guide}
+                          <span className="coach__guide-tag">Guide</span> {guide}
                         </span>
                       )}
                     </span>
@@ -769,13 +761,13 @@ export default function LearnPrayerCoach({
                 setActiveTask('recall');
               }}
             >
-              {progress.echoed ? 'Continue to Memory veil' : 'I echoed every line — next step'}
+              {progress.echoed ? 'Continue to Recall' : 'I echoed every line — next step'}
             </button>
           </div>
         </div>
       )}
 
-      {/* ---------------- TASK 2: RECALL (MEMORY VEIL) ---------------- */}
+      {/* ---------------- STEP 2: RECALL (MEMORY VEIL) ---------------- */}
       {activeTask === 'recall' && (
         <div
           id={`${tabBaseId}-panel-recall`}
@@ -789,13 +781,14 @@ export default function LearnPrayerCoach({
             </p>
             <button
               type="button"
-              className="btn btn--quiet btn--sm"
+              className="aid-pill"
+              aria-pressed={peekAll}
               onClick={() => {
                 setPeekAll((prev) => !prev);
                 setRevealedIds(new Set());
               }}
             >
-              {peekAll ? 'Veil words again' : 'Peek all'}
+              {peekAll ? 'Veil words' : 'Peek all'}
             </button>
           </div>
 
@@ -835,13 +828,13 @@ export default function LearnPrayerCoach({
                 setActiveTask('speak');
               }}
             >
-              I recalled all lines
+              Continue to Speak
             </button>
           </div>
         </div>
       )}
 
-      {/* ---------------- TASK 3: SPEAK OR SING ---------------- */}
+      {/* ---------------- STEP 3: SPEAK OR SING ---------------- */}
       {activeTask === 'speak' && (
         <div
           id={`${tabBaseId}-panel-speak`}
@@ -854,24 +847,23 @@ export default function LearnPrayerCoach({
               Speak or sing the whole prayer in {prayer.english} at your own unhurried pace.
             </p>
             {hasGuide && (
-              <label className="switch coach__switch" htmlFor={speakGuideToggleId}>
-                <input
-                  id={speakGuideToggleId}
-                  type="checkbox"
-                  checked={showGuide}
-                  onChange={(e) => setShowGuide(e.target.checked)}
-                />
-                <span className="switch__track" aria-hidden="true" />
-                Show speaking guide
-              </label>
+              <button
+                type="button"
+                className="aid-pill"
+                aria-pressed={showGuide}
+                onClick={() => setShowGuide((v) => !v)}
+              >
+                Guide
+              </button>
             )}
           </div>
 
           <ol className="coach__check-list" lang={prayer.lang} dir={prayer.dir}>
-            {lines.map(({ seg, text, guide }) => {
+            {lines.map(({ seg, text, guide }, idx) => {
               const verifiedScore = scoreBySegment?.get(seg.id);
               const isMatched = verifiedScore ? verifiedScore.matched : liveHeardIds.has(seg.id);
               const isMissing = Boolean(verifiedScore && seg.required && !verifiedScore.matched);
+              const isReplaying = singleEcho.activeLineIndex === idx;
               return (
                 <li
                   key={seg.id}
@@ -894,8 +886,19 @@ export default function LearnPrayerCoach({
                     <span className="prayer__text">{text}</span>
                     {showGuide && guide && (
                       <span className="coach__guide" lang="en" dir="ltr">
-                        <span className="coach__guide-tag">Speaking guide</span> {guide}
+                        <span className="coach__guide-tag">Guide</span> {guide}
                       </span>
+                    )}
+                    {isMissing && !isCapturing && !isVerifying && (
+                      <button
+                        type="button"
+                        className="quiet-link quiet-link--gold coach__replay"
+                        lang="en"
+                        dir="ltr"
+                        onClick={() => handleEchoLineClick(idx, 0.75)}
+                      >
+                        {isReplaying ? 'Stop line' : 'Hear this line slowly'}
+                      </button>
                     )}
                   </div>
                 </li>
@@ -919,7 +922,7 @@ export default function LearnPrayerCoach({
               </div>
               <div className="coach__footer-actions">
                 <button type="button" className="btn btn--primary" onClick={finishAndVerify}>
-                  Finish &amp; verify
+                  Finish &amp; check
                 </button>
                 <button type="button" className="btn btn--quiet" onClick={cancelCapture}>
                   Cancel
@@ -928,7 +931,7 @@ export default function LearnPrayerCoach({
             </div>
           ) : isVerifying ? (
             <p className="coach__verifying" role="status" aria-live="polite">
-              Verifying your prayer…
+              Checking your spoken lines…
             </p>
           ) : (
             <div className="coach__footer-actions">
@@ -944,7 +947,7 @@ export default function LearnPrayerCoach({
           )}
 
           <p className="coach__privacy">
-            Audio is checked once in memory to verify your lines and is never stored on our server.
+            Audio is checked once in memory to match your lines and is never stored on our server.
           </p>
 
           {micError && (
@@ -964,34 +967,30 @@ export default function LearnPrayerCoach({
                   Completeness: {verification.completenessPct}% ·{' '}
                   {verification.isComplete
                     ? verification.mode === 'singing-cadence'
-                      ? 'Sung in full cadence'
+                      ? 'Sung in full rhythm'
                       : 'Spoken in full'
                     : `${verification.spokenLineIds.length} of ${lines.length} lines heard`}
                 </p>
                 <span className="coach__badge">
-                  {verification.engine === 'elevenlabs-scribe-v3' ? 'Verified with Scribe v3' : 'Verified on device'}
+                  {verification.engine === 'cloud' ? 'Voice check complete' : 'Checked on this device'}
                 </span>
               </div>
               <p className="coach__result-note">
                 {verification.isComplete
-                  ? `Beautiful. Every required petition of the Our Father in ${prayer.english} was heard.`
-                  : 'Prayer is never a test — revisit any unmarked line above with Slow echo, and pray again whenever you are ready.'}
+                  ? `Every required petition of the Our Father in ${prayer.english} was heard clearly.`
+                  : 'Prayer is never a test — tap “Hear this line slowly” on any unmarked line above, and pray again whenever you are ready.'}
               </p>
             </div>
           )}
         </div>
       )}
 
-      {/* ---------------- MULTI-LANGUAGE PATHWAYS ---------------- */}
-      <footer className="pathways" aria-labelledby={`${tabBaseId}-pathways-title`}>
-        <div className="pathways__head">
-          <h3 id={`${tabBaseId}-pathways-title`} className="pathways__title">
-            Learn in more languages
-          </h3>
-          <p className="pathways__sub">
-            Gentle two-minute steps across the Church worldwide — pick up anywhere, with no streaks or pressure.
-          </p>
-        </div>
+      {/* ---------------- COLLAPSIBLE MULTI-LANGUAGE PATHWAYS ---------------- */}
+      <details className="pathways-tray">
+        <summary className="pathways-tray__summary">
+          <span>Practise in more languages</span>
+          <span className="pathways-tray__hint">3 guided paths</span>
+        </summary>
 
         <div className="pathways__groups">
           {pathways.map((pathway) => (
@@ -1003,6 +1002,7 @@ export default function LearnPrayerCoach({
               <div className="pathway__steps">
                 {pathway.steps.map((step) => {
                   const isCurrent = step.countryA2 === countryA2 && step.prayerId === prayer.id;
+                  const conciseCountry = shortCountryName(step.countryName);
                   return (
                     <button
                       key={`${pathway.id}-${step.countryA2}-${step.prayerId}`}
@@ -1016,17 +1016,17 @@ export default function LearnPrayerCoach({
                         .join(' ')}
                       onClick={() => onSelectNation(step.countryA2)}
                       aria-current={isCurrent ? 'true' : undefined}
-                      aria-label={`${step.endonym} (${step.countryName}) — ${step.nextTaskLabel}`}
+                      aria-label={`${step.endonym} (${conciseCountry}) — ${step.nextTaskLabel}`}
                     >
-                      <span className="pathway__flag" aria-hidden="true">
-                        {flagEmoji(step.countryA2)}
+                      <span className="crest crest--sm" aria-hidden="true">
+                        {step.countryA2}
                       </span>
                       <span className="pathway__info">
                         <span className="pathway__endonym" lang={step.lang}>
                           {step.endonym}
                         </span>
                         <span className="pathway__next">
-                          {isCurrent ? `${countryName} · Here now` : `${step.countryName} · ${step.nextTaskLabel}`}
+                          {isCurrent ? `${countryName} · Current` : `${conciseCountry} · ${step.nextTaskLabel}`}
                         </span>
                       </span>
                       <span className="pathway__pips" aria-hidden="true">
@@ -1044,7 +1044,7 @@ export default function LearnPrayerCoach({
             </div>
           ))}
         </div>
-      </footer>
+      </details>
     </section>
   );
 }

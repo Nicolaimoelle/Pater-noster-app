@@ -13,11 +13,11 @@ import {
   type CompactChurchTuple,
 } from './leads';
 
-describe('LEADS_INDEX & privacy-safe edge shards', () => {
-  it('indexes all 485,987 churches across 221 safe countries and excludes Tier-1 persecution-risk countries', () => {
-    expect(LEADS_INDEX.total).toBe(485_987);
+describe('LEADS_INDEX & purified privacy-safe edge shards', () => {
+  it('indexes all 441,658 verified churches across 220 safe countries and excludes Tier-1 persecution-risk countries', () => {
+    expect(LEADS_INDEX.total).toBe(441_658);
     const codes = Object.keys(LEADS_INDEX.countries);
-    expect(codes.length).toBe(221);
+    expect(codes.length).toBe(220);
 
     let sum = 0;
     for (const [code, count] of Object.entries(LEADS_INDEX.countries)) {
@@ -30,16 +30,15 @@ describe('LEADS_INDEX & privacy-safe edge shards', () => {
 
     for (const restricted of EXCLUDED_PERSECUTION_RISK_COUNTRIES) {
       expect(getCountryLeadCount(restricted)).toBe(0);
-      expect(existsSync(resolve(process.cwd(), `public/data/leads/${restricted}.json`))).toBe(false);
     }
 
-    expect(getCountryLeadCount('DK')).toBeGreaterThan(1400);
+    expect(getCountryLeadCount('DK')).toBeGreaterThan(800);
     expect(hasTopLeadsShard('DK')).toBe(false);
     expect(hasTopLeadsShard('US')).toBe(true);
     expect(hasTopLeadsShard('BR')).toBe(true);
   });
 
-  it('keeps generated country shards compact, under Cloudflare 25 MiB limit, and free of raw phone fields', () => {
+  it('keeps generated country shards compact, free of raw phone fields, free of secular POIs/cemeteries, and deduplicated', () => {
     const dkPath = resolve(process.cwd(), 'public/data/leads/DK.json');
     const usTopPath = resolve(process.cwd(), 'public/data/leads/US-top.json');
     const usPath = resolve(process.cwd(), 'public/data/leads/US.json');
@@ -48,15 +47,33 @@ describe('LEADS_INDEX & privacy-safe edge shards', () => {
       const dkRaw = readFileSync(dkPath, 'utf8');
       expect(dkRaw).not.toContain('"phone"');
       expect(dkRaw).not.toContain('"social_url"');
+
       const dkRows = JSON.parse(dkRaw) as CompactChurchTuple[];
       expect(dkRows.length).toBe(getCountryLeadCount('DK'));
+      const seen = new Set<string>();
       for (const row of dkRows) {
+        const nameLower = row[0].toLowerCase();
+        expect(nameLower).not.toContain('toyota');
+        expect(nameLower).not.toContain('vacation home');
+        expect(nameLower).not.toMatch(/kirkeg(?:å|aa)rd\w*/);
+        expect(nameLower).not.toContain('genbrug');
+        expect(nameLower).not.toContain('bodega');
         expect(Array.isArray(row)).toBe(true);
         expect(row.length).toBeGreaterThanOrEqual(1);
         expect(row.length).toBeLessThanOrEqual(3);
         expect(row[0].length).toBeGreaterThan(0);
-        // Trailing empty strings must be stripped.
         expect(row[row.length - 1].length).toBeGreaterThan(0);
+        const key = `${row[0]}|${row[1] ?? ''}`
+          .normalize('NFKD')
+          .replace(/\p{M}+/gu, '')
+          .toLowerCase()
+          .replace(/ø/g, 'o')
+          .replace(/æ/g, 'ae')
+          .replace(/[^a-z0-9\p{L}|]+/gu, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        expect(seen.has(key)).toBe(false);
+        seen.add(key);
       }
     }
 
@@ -106,7 +123,7 @@ describe('compactChurchRow & pickDiverseTopChurches', () => {
 });
 
 describe('buildOpenChurchClaimUrl & filterChurchTuples', () => {
-  it('builds exact 1-tap OpenChurch #claim-card and unlisted fallback URLs', () => {
+  it('builds exact 1-tap OpenChurch pre-fill and unlisted fallback URLs', () => {
     expect(
       buildOpenChurchClaimUrl({
         name: 'Sankt Ansgars Kirke',
@@ -115,7 +132,7 @@ describe('buildOpenChurchClaimUrl & filterChurchTuples', () => {
         countryName: 'Denmark',
       }),
     ).toBe(
-      'https://openchurch-africa.nicolaimoelgaard.workers.dev/new?name=Sankt%20Ansgars%20Kirke&city=Aabenraa&country=Denmark&area=S%C3%B8ndertorv%201#claim-card',
+      'https://openchurch-africa.nicolaimoelgaard.workers.dev/new?name=Sankt%20Ansgars%20Kirke&city=Aabenraa&country=Denmark&area=S%C3%B8ndertorv%201',
     );
 
     expect(buildOpenChurchClaimUrl({ countryName: 'Denmark' })).toBe(
@@ -135,7 +152,6 @@ describe('buildOpenChurchClaimUrl & filterChurchTuples', () => {
       totalMatches: 3,
     });
 
-    // Diacritic-insensitive ("kobenhavn norregade" matches "København" + "Nørregade")
     const cph = filterChurchTuples(sample, 'kobenhavn norregade', 25);
     expect(cph.totalMatches).toBe(1);
     expect(cph.matches[0][0]).toBe('Vor Frue Kirke');

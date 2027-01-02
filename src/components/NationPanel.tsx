@@ -1,10 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import ChurchLeadsSection from './ChurchLeadsSection';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SEGMENTS, type SegmentId } from '../data/segments';
 import { getPrayer } from '../data/prayers';
 import { getRecordingManifestEntry } from '../data/recordings';
-import { flagEmoji, type NationContent } from '../data/nations';
+import type { NationContent } from '../data/nations';
 import { ordinal } from '../lib/counts';
+import { shortCountryName } from '../lib/daily-nation';
 import { getCountryLeadCount } from '../lib/leads';
 import { completedTasksForPrayer, getPrayerProgress, useLearningJourney } from '../lib/learning-journey';
 import { useSpeech } from '../lib/speech';
@@ -27,10 +27,10 @@ const NON_LATIN_RE = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u
 interface Props {
   content: NationContent;
   prayedHere: number;
-  revealOnMount?: boolean;
   homeCountryA2?: string;
   initialLearnOpen?: boolean;
   onSelectNation?: (a2: string, keepLearnOpen?: boolean) => void;
+  onOpenChurches?: (a2: string) => void;
   onPray: () => { total: number; here: number };
 }
 
@@ -53,13 +53,14 @@ function formatClock(seconds: number): string {
 export default function NationPanel({
   content,
   prayedHere,
-  revealOnMount = false,
   homeCountryA2,
   initialLearnOpen = false,
   onSelectNation,
+  onOpenChurches,
   onPray,
 }: Props) {
   const { country, prayers, usingFallback } = content;
+  const displayCountry = shortCountryName(country.name);
   const [langIdx, setLangIdx] = useState(0);
   const [viewMode, setViewMode] = useState<'pray' | 'learn'>(() => (initialLearnOpen ? 'learn' : 'pray'));
   const [showEnglish, setShowEnglish] = useState(false);
@@ -68,6 +69,8 @@ export default function NationPanel({
   const [open, setOpen] = useState<SegmentId | null>(null);
   const [thanks, setThanks] = useState<string | null>(null);
   const [glow, setGlow] = useState(0);
+  const [recorderOpen, setRecorderOpen] = useState(false);
+  const [ambientOn, setAmbientOn] = useState(false);
 
   // Local human voice recording state (`pn.human-audio.v1`).
   const [canRecord] = useState(canRecordHumanVoice);
@@ -80,8 +83,7 @@ export default function NationPanel({
   const speech = useSpeech();
   const { store: learningStore } = useLearningJourney();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const englishId = useId();
-  const speakingGuideId = useId();
+  const ambientRef = useRef<HTMLAudioElement | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -103,6 +105,36 @@ export default function NationPanel({
     () => SEGMENTS.filter((s) => prayer.lines[s.id]).map((s) => ({ seg: s, text: prayer.lines[s.id] as string })),
     [prayer],
   );
+
+  // Optional contemplative background stem (muted by default, 0 bytes until toggled, -22 dB under voice per WCAG 1.4.7).
+  const stopAmbient = useCallback(() => {
+    const amb = ambientRef.current;
+    if (amb) {
+      amb.pause();
+      ambientRef.current = null;
+    }
+    setAmbientOn(false);
+  }, []);
+
+  const toggleAmbient = useCallback(() => {
+    if (ambientOn) {
+      stopAmbient();
+      return;
+    }
+    try {
+      const amb = new Audio(`${import.meta.env.BASE_URL}audio/ambient/dawn.mp3`);
+      amb.loop = true;
+      amb.volume = 0.08;
+      ambientRef.current = amb;
+      setAmbientOn(true);
+      amb.play().catch(() => {
+        ambientRef.current = null;
+        setAmbientOn(false);
+      });
+    } catch {
+      setAmbientOn(false);
+    }
+  }, [ambientOn, stopAmbient]);
 
   const teardownRecorder = useCallback((discard: boolean) => {
     if (recTimerRef.current !== null && typeof window !== 'undefined') {
@@ -133,38 +165,35 @@ export default function NationPanel({
   }, []);
 
   useEffect(() => {
-    return () => teardownRecorder(true);
-  }, [teardownRecorder]);
+    return () => {
+      teardownRecorder(true);
+      stopAmbient();
+    };
+  }, [teardownRecorder, stopAmbient]);
 
   // Load any saved human recording for the active prayer language.
   useEffect(() => {
     let cancelled = false;
     setRecError(null);
     getUserRecording(prayer.id).then((saved) => {
-      if (!cancelled) setUserRecording(saved);
+      if (!cancelled) {
+        setUserRecording(saved);
+        if (saved) setRecorderOpen(true);
+      }
     });
     return () => {
       cancelled = true;
     };
   }, [prayer.id]);
 
-  // New nation: reset to its first language and, when interactively chosen, lift its name into view.
+  // Reset per-country state cleanly.
   useEffect(() => {
     setLangIdx(0);
     setOpen(null);
     setThanks(null);
+    setRecorderOpen(false);
     speech.stop();
     teardownRecorder(true);
-    if (!revealOnMount) return;
-    const h = headingRef.current;
-    const top = h?.getBoundingClientRect().top ?? 0;
-    const reveal = Math.min(280, window.innerHeight * 0.4);
-    if (top > window.innerHeight - reveal) {
-      window.scrollBy({
-        top: top - (window.innerHeight - reveal),
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-      });
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [country.a2]);
 
@@ -192,6 +221,27 @@ export default function NationPanel({
   const hasBrowserVoice = speech.supported && (!speech.voicesLoaded || speech.hasVoice(prayer.lang));
   const canListen = hasRealAudio || hasBrowserVoice;
 
+  // Lock-screen MediaSession metadata while prayer audio plays.
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (!listening) {
+      navigator.mediaSession.playbackState = 'none';
+      return;
+    }
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: `Our Father (${prayer.endonym})`,
+        artist: displayCountry,
+        album: 'Pater Noster',
+      });
+      navigator.mediaSession.playbackState = 'playing';
+      navigator.mediaSession.setActionHandler('pause', () => speech.stop());
+      navigator.mediaSession.setActionHandler('stop', () => speech.stop());
+    } catch {
+      // Ignore partial MediaSession implementations.
+    }
+  }, [listening, prayer.endonym, displayCountry, speech]);
+
   const toggleListen = () => {
     if (listening) return speech.stop();
     if (isRecording) teardownRecorder(true);
@@ -206,10 +256,12 @@ export default function NationPanel({
 
   const startHumanRecording = async () => {
     if (!canRecord || isRecording) return;
+    stopAmbient();
     speech.stop();
     setOpen(null);
     setThanks(null);
     setRecError(null);
+    setRecorderOpen(true);
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -326,6 +378,7 @@ export default function NationPanel({
     speech.stop();
     await deleteUserRecording(prayer.id);
     setUserRecording(null);
+    setRecorderOpen(false);
   };
 
   const amen = () => {
@@ -338,14 +391,23 @@ export default function NationPanel({
     if ('vibrate' in navigator) navigator.vibrate?.(12);
     setThanks(
       here === 1
-        ? `Amen. That was your ${ordinal(total)} Our Father — and your first for ${country.name}.`
-        : `Amen. That was your ${ordinal(total)} Our Father, and your ${ordinal(here)} for ${country.name}.`,
+        ? `Amen. That was your ${ordinal(total)} Our Father — and your first with ${displayCountry}.`
+        : `Amen. That was your ${ordinal(total)} Our Father, and your ${ordinal(here)} with ${displayCountry}.`,
     );
   };
 
   const leadCount = getCountryLeadCount(country.a2);
   const downloadExt = userRecording ? extensionForMimeType(userRecording.mimeType) : 'webm';
-  const listenButtonLabel = listening ? 'Stop' : hasRealAudio ? 'Listen' : 'Device voice';
+  const isHumanCongregation = manifestEntry?.kind === 'human' && !userRecording;
+  const listenButtonLabel = listening
+    ? 'Stop'
+    : userRecording
+      ? 'Listen (your voice)'
+      : isHumanCongregation
+        ? 'Listen (congregation)'
+        : hasRealAudio
+          ? 'Listen'
+          : 'Device voice';
   const listenAriaLabel = listening
     ? 'Stop reading aloud'
     : hasRealAudio
@@ -353,32 +415,26 @@ export default function NationPanel({
       : "Device voice — read aloud with your device's built-in voice";
 
   return (
-    <>
-      <article className="nation" aria-labelledby="nation-title">
-        <header className="nation__head">
-          <span className="nation__flag" aria-hidden="true">
-            {flagEmoji(country.a2)}
-          </span>
-          <div className="nation__head-main">
-            <h2 id="nation-title" ref={headingRef} className="nation__title" tabIndex={-1}>
-              {country.name}
-            </h2>
-            <p className="nation__meta">
-              {prayedHere > 0
-                ? `You have prayed for ${country.name} ${prayedHere === 1 ? 'once' : `${prayedHere} times`}`
-                : `The Our Father as ${country.name} prays it`}
-            </p>
-          </div>
-          {leadCount > 0 && (
-            <a className="nation__leads-jump" href="#free-websites">
-              Free websites · {leadCount.toLocaleString('en-US')}
-            </a>
-          )}
-        </header>
+    <article className="nation" aria-labelledby="nation-title">
+      <header className="nation__head">
+        <span className="crest" aria-hidden="true">
+          {country.a2}
+        </span>
+        <div className="nation__head-main">
+          <h2 id="nation-title" ref={headingRef} className="nation__title" tabIndex={-1}>
+            {displayCountry}
+          </h2>
+          <p className="nation__meta">
+            {prayedHere > 0
+              ? `${prayer.endonym} · Prayed here ${prayedHere === 1 ? 'once' : `${prayedHere} times`}`
+              : `${prayer.endonym} · ${prayer.tradition}`}
+          </p>
+        </div>
+      </header>
 
       {usingFallback && (
         <p className="nation__note">
-          The Our Father in {country.name}’s own language is still being prepared. For now, you can pray it here in
+          The Our Father in {displayCountry}’s own language is still being prepared. For now, you can pray it here in
           English.
         </p>
       )}
@@ -389,7 +445,7 @@ export default function NationPanel({
             <button
               key={p.id}
               type="button"
-              className="chip"
+              className="chip chip--compact"
               aria-pressed={i === langIdx}
               onClick={() => setLangIdx(i)}
               lang={p.lang}
@@ -400,12 +456,12 @@ export default function NationPanel({
         </div>
       )}
 
-      <div className="nation__bar">
-        <p className="nation__tradition">{prayer.tradition}</p>
-        <div className="nation__modes" role="group" aria-label="Prayer mode">
+      {/* Single-row toolbar right above Line 1: Mode on left, inline reading aids on right */}
+      <div className="nation__toolbar">
+        <div className="seg-control" role="group" aria-label="Prayer mode">
           <button
             type="button"
-            className="chip"
+            className="seg-control__btn"
             aria-pressed={viewMode === 'pray'}
             onClick={() => setViewMode('pray')}
           >
@@ -413,23 +469,49 @@ export default function NationPanel({
           </button>
           <button
             type="button"
-            className="chip"
+            className="seg-control__btn"
             aria-pressed={viewMode === 'learn'}
             onClick={() => {
+              stopAmbient();
               speech.stop();
               if (isRecording) teardownRecorder(true);
               setOpen(null);
               setViewMode('learn');
             }}
           >
-            Learn &amp; Speak
+            Learn
             {learnedStepsCount > 0 && (
-              <span className="chip__pip" aria-label={`${learnedStepsCount} of 3 tasks completed`}>
-                {learnedStepsCount === 3 ? '✓' : `${learnedStepsCount}/3`}
+              <span className="chip__pip" aria-label={`${learnedStepsCount} of 3 steps completed`}>
+                {learnedStepsCount === 3 ? 'Done' : `${learnedStepsCount}/3`}
               </span>
             )}
           </button>
         </div>
+
+        {viewMode === 'pray' && (!isEnglish || hasSpeakingGuide) && (
+          <div className="reading-aids" role="group" aria-label="Reading aids">
+            {!isEnglish && (
+              <button
+                type="button"
+                className="aid-pill"
+                aria-pressed={showEnglish}
+                onClick={() => setShowEnglish((v) => !v)}
+              >
+                English
+              </button>
+            )}
+            {hasSpeakingGuide && (
+              <button
+                type="button"
+                className="aid-pill"
+                aria-pressed={showSpeakingGuide}
+                onClick={() => setShowSpeakingGuide((v) => !v)}
+              >
+                Guide
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {viewMode === 'learn' ? (
@@ -443,7 +525,7 @@ export default function NationPanel({
           <LearnPrayerCoach
             prayer={prayer}
             countryA2={country.a2}
-            countryName={country.name}
+            countryName={displayCountry}
             homeCountryA2={homeCountryA2}
             userRecording={userRecording}
             onSelectNation={(a2) => onSelectNation?.(a2, true)}
@@ -486,7 +568,7 @@ export default function NationPanel({
                     <span className="prayer__text">{text}</span>
                     {guideLine && (
                       <span className="coach__guide" lang="en" dir="ltr">
-                        <span className="coach__guide-tag">Speaking guide</span> {guideLine}
+                        <span className="coach__guide-tag">Guide</span> {guideLine}
                       </span>
                     )}
                     {showEnglish && !isEnglish && ENGLISH.lines[seg.id] && (
@@ -506,8 +588,8 @@ export default function NationPanel({
 
           <p className="nation__hint">
             {isRecording
-              ? 'Read the gold-highlighted line prayerfully, then tap “Tap next line” (or tap the next line itself) as you pray.'
-              : 'Tap any line to see what it means.'}
+              ? 'Read the highlighted line quietly, then tap “Next line” (or tap the line itself) as you move on.'
+              : 'Tap any line to read its plain meaning.'}
           </p>
 
           <div className="actions">
@@ -519,9 +601,13 @@ export default function NationPanel({
               aria-pressed={listening}
               aria-label={listenAriaLabel}
             >
-              <span className="btn__icon" aria-hidden="true">
-                {listening ? '■' : '▶'}
-              </span>
+              <svg className="btn__svg" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                {listening ? (
+                  <rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" />
+                ) : (
+                  <path d="M4 2.5v11l9-5.5-9-5.5z" fill="currentColor" />
+                )}
+              </svg>
               {listenButtonLabel}
             </button>
             <button type="button" className="btn btn--primary" onClick={amen}>
@@ -537,17 +623,19 @@ export default function NationPanel({
             </button>
           </div>
 
+          <p className="thanks" role="status" aria-live="polite">
+            {thanks}
+          </p>
+
           {listening && speech.source === 'browser' && (
-            <p className="nation__hint">
-              Using your device’s built-in voice{canRecord ? ' — record a real human voice below' : ''}.
-            </p>
+            <p className="nation__hint">Using your device’s built-in voice.</p>
           )}
           {listening && speech.source === 'user-recording' && (
             <p className="nation__hint">Playing your human voice recording saved on this device.</p>
           )}
           {listening && speech.source === 'recording' && speech.recordingKind === 'human' && (
             <p className="nation__hint">
-              Human voice recording{speech.recordingSpeaker ? ` — ${speech.recordingSpeaker}` : ''}
+              Human congregation recording{speech.recordingSpeaker ? ` — ${speech.recordingSpeaker}` : ''}
               {speech.recordingLicense ? ` (${speech.recordingLicense})` : ''}.
             </p>
           )}
@@ -558,13 +646,28 @@ export default function NationPanel({
               <p className="nation__hint">Voice recording awaits a native-speaker check.</p>
             )}
           {!canListen && !isRecording && (
-            <p className="nation__hint">
-              This device has no built-in voice for {prayer.english} yet
-              {canRecord ? ' — you can add a human voice recording below.' : '.'}
-            </p>
+            <p className="nation__hint">This device has no built-in voice for {prayer.english} yet.</p>
           )}
 
-          {canRecord && (
+          {/* Quiet secondary sanctuary tools: soft contemplative stem + 1-line human voice contribution */}
+          <div className="sanctuary-tools">
+            <button
+              type="button"
+              className="quiet-link"
+              aria-pressed={ambientOn}
+              onClick={toggleAmbient}
+            >
+              {ambientOn ? 'Mute soft background music' : 'Soft background music'}
+            </button>
+
+            {canRecord && !recorderOpen && !isRecording && (
+              <button type="button" className="quiet-link" onClick={() => setRecorderOpen(true)}>
+                Record in your own voice
+              </button>
+            )}
+          </div>
+
+          {canRecord && (recorderOpen || isRecording || userRecording !== null) && (
             <section className="recorder" aria-label="Human voice recording">
               {isRecording ? (
                 <div className="recorder__live">
@@ -579,7 +682,7 @@ export default function NationPanel({
                       onClick={() => advanceRecordingLine()}
                       disabled={recLineIdx >= lines.length - 1}
                     >
-                      Tap next line
+                      Next line
                     </button>
                     <button type="button" className="btn btn--primary btn--sm" onClick={stopAndSaveRecording}>
                       Stop &amp; Save
@@ -592,7 +695,8 @@ export default function NationPanel({
               ) : userRecording ? (
                 <div className="recorder__saved">
                   <p className="recorder__caption">
-                    Your human voice is saved on this device ({Math.max(1, Math.round(userRecording.durationSec))}s).
+                    Your human voice is saved privately on this device ({Math.max(1, Math.round(userRecording.durationSec))}
+                    s).
                   </p>
                   <div className="recorder__actions">
                     <button
@@ -600,27 +704,31 @@ export default function NationPanel({
                       className="btn btn--quiet btn--sm"
                       onClick={() => downloadUserRecordingFiles(userRecording)}
                     >
-                      Download recording (.{downloadExt} + timings)
+                      Download (.{downloadExt} + timings)
                     </button>
                     <button type="button" className="btn btn--quiet btn--sm" onClick={startHumanRecording}>
                       Record again
                     </button>
                     <button type="button" className="btn btn--quiet btn--sm" onClick={removeSavedRecording}>
-                      Remove my recording
+                      Remove
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="recorder__prompt">
-                  <button type="button" className="btn btn--quiet btn--sm" onClick={startHumanRecording}>
-                    <span className="recorder__mic" aria-hidden="true" />
-                    Add human voice
-                  </button>
                   <p className="recorder__caption">
-                    {manifestEntry?.kind === 'human'
-                      ? `Human recording: ${manifestEntry.speaker ?? 'Community voice'}${manifestEntry.license ? ` (${manifestEntry.license})` : ''}. You can also record your own voice.`
-                      : `Speak or sing this prayer in your own human voice (saved privately on this device, with optional download to share).`}
+                    Speak or sing this prayer in your own human voice — saved privately on this device, with an optional
+                    download if you wish to share it.
                   </p>
+                  <div className="recorder__actions">
+                    <button type="button" className="btn btn--quiet btn--sm" onClick={startHumanRecording}>
+                      <span className="recorder__mic" aria-hidden="true" />
+                      Start recording
+                    </button>
+                    <button type="button" className="btn btn--quiet btn--sm" onClick={() => setRecorderOpen(false)}>
+                      Close
+                    </button>
+                  </div>
                 </div>
               )}
               {recError && (
@@ -630,52 +738,24 @@ export default function NationPanel({
               )}
             </section>
           )}
-
-          <p className="thanks" role="status" aria-live="polite">
-            {thanks}
-          </p>
-
-          {(!isEnglish || hasSpeakingGuide) && (
-            <div className="nation__switches">
-              {hasSpeakingGuide && (
-                <label className="switch" htmlFor={speakingGuideId}>
-                  <input
-                    id={speakingGuideId}
-                    type="checkbox"
-                    checked={showSpeakingGuide}
-                    onChange={(e) => setShowSpeakingGuide(e.target.checked)}
-                  />
-                  <span className="switch__track" aria-hidden="true" />
-                  Show speaking guide
-                </label>
-              )}
-              {!isEnglish && (
-                <label className="switch" htmlFor={englishId}>
-                  <input
-                    id={englishId}
-                    type="checkbox"
-                    checked={showEnglish}
-                    onChange={(e) => setShowEnglish(e.target.checked)}
-                  />
-                  <span className="switch__track" aria-hidden="true" />
-                  Show English under each line
-                </label>
-              )}
-            </div>
-          )}
         </>
       )}
 
-        {prayer.review === 'needs-review' && (
-          <p className="nation__fine">
-            {isBibleTranslationTradition(prayer.tradition)
-              ? `Prepared from a published ${prayer.english} Scripture translation (${prayer.tradition}). A native-speaker check is still to come — if your church prays a different service wording, we would love to know.`
-              : `Prepared from published ${prayer.english} church sources. A native-speaker check is still to come — if your church prays it differently, we would love to know.`}
-          </p>
-        )}
-      </article>
+      {prayer.review === 'needs-review' && (
+        <p className="nation__fine">
+          {isBibleTranslationTradition(prayer.tradition)
+            ? `Prepared from a published ${prayer.english} Scripture translation (${prayer.tradition}). A native-speaker check is still to come.`
+            : `Prepared from published ${prayer.english} church sources (${prayer.tradition}). A native-speaker check is still to come.`}
+        </p>
+      )}
 
-      <ChurchLeadsSection country={country} />
-    </>
+      {leadCount > 0 && onOpenChurches && (
+        <div className="nation__church-foot">
+          <button type="button" className="quiet-link quiet-link--gold" onClick={() => onOpenChurches(country.a2)}>
+            {leadCount.toLocaleString('en-US')} churches in {displayCountry} have no website · Gift or create one free
+          </button>
+        </div>
+      )}
+    </article>
   );
 }
