@@ -3,6 +3,7 @@ import { COUNTRIES, getCountry, type Country } from '../data/nations';
 import { shortCountryName } from '../lib/daily-nation';
 import {
   buildOpenChurchClaimUrl,
+  buildOpenChurchReadyUrl,
   EXCLUDED_PERSECUTION_RISK_COUNTRIES,
   filterChurchTuples,
   getCountryLeadCount,
@@ -125,8 +126,9 @@ export default function ChurchLeadsSection({ country, onChangeCountry }: Props) 
             : `Free church websites in ${displayCountryName}`}
         </h2>
         <p className="leads__lede">
-          Every congregation receives a fast smartphone website, an old-phone 2G edition, a printable A4 gate poster,
-          and a phone-first Pastor Studio — free forever, with no adverts and no lock-in.
+          Every congregation already has a fast pre-built smartphone website, an old-phone 2G edition, and a printable
+          A4 gate poster ready to open — with 1-tap activation for Pastor Studio and the Social Media Engine, free
+          forever.
         </p>
       </header>
 
@@ -190,7 +192,7 @@ export default function ChurchLeadsSection({ country, onChangeCountry }: Props) 
                   ? loadingFull
                     ? `Searching all ${formattedTotal} churches in ${displayCountryName}…`
                     : `${totalMatches.toLocaleString('en-US')} matching ${totalMatches === 1 ? 'church' : 'churches'}`
-                  : `Showing ${matches.length.toLocaleString('en-US')} of ${formattedTotal} verified churches`}
+                  : `Showing ${matches.length.toLocaleString('en-US')} of ${formattedTotal} ready church websites`}
               </p>
 
               <ul className="leads__list">
@@ -199,11 +201,11 @@ export default function ChurchLeadsSection({ country, onChangeCountry }: Props) 
                   const town = row[1] ?? '';
                   const street = row[2] ?? '';
                   const locationLine = [town, street].filter(Boolean).join(' · ');
-                  const claimUrl = buildOpenChurchClaimUrl({
+                  const readyUrl = buildOpenChurchReadyUrl({
+                    a2: activeCode,
                     name,
                     town,
                     street,
-                    countryName: displayCountryName,
                   });
                   return (
                     <li key={`${name}-${town}-${street}-${idx}`} className="leads__item">
@@ -213,12 +215,12 @@ export default function ChurchLeadsSection({ country, onChangeCountry }: Props) 
                       </div>
                       <a
                         className="leads__cta"
-                        href={claimUrl}
+                        href={readyUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        aria-label={`Get free website for ${name}${town ? ` in ${town}` : ''}`}
+                        aria-label={`Open ready website for ${name}${town ? ` in ${town}` : ''}`}
                       >
-                        Get free website
+                        Open ready site
                       </a>
                     </li>
                   );

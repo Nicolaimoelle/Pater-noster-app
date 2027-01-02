@@ -25,7 +25,48 @@ export const EXCLUDED_PERSECUTION_RISK_COUNTRIES: ReadonlySet<string> = new Set(
   'TM',
 ]);
 
-export const OPENCHURCH_NEW_URL = 'https://openchurch-africa.nicolaimoelgaard.workers.dev/new';
+export const OPENCHURCH_BASE_URL = 'https://openchurch-africa.nicolaimoelgaard.workers.dev';
+export const OPENCHURCH_NEW_URL = `${OPENCHURCH_BASE_URL}/new`;
+
+function slugifyLeadName(name: string, town = ''): string {
+  const raw = `${name} ${town}`
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/ø/g, 'o')
+    .replace(/æ/g, 'ae')
+    .replace(/ß/g, 'ss')
+    .replace(/ł/g, 'l')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+    .replace(/-+$/g, '');
+  return raw || 'church-fellowship';
+}
+
+/**
+ * Builds the instant pre-built ready website URL (`/ready/:a2/:slug`) on OpenChurch Worldwide
+ * so every one of the 441,658 churches already has a live website up and running before claiming.
+ */
+export function buildOpenChurchReadyUrl(params: {
+  a2: string;
+  name: string;
+  town?: string;
+  street?: string;
+}): string {
+  const code = params.a2.trim().toUpperCase();
+  const name = params.name.trim();
+  const town = params.town?.trim() ?? '';
+  const street = params.street?.trim() ?? '';
+  const slug = slugifyLeadName(name, town);
+  const sp = new URLSearchParams();
+  if (name) sp.set('n', name);
+  if (town) sp.set('c', town);
+  if (street) sp.set('a', street);
+  const qs = sp.toString();
+  return `${OPENCHURCH_BASE_URL}/ready/${encodeURIComponent(code)}/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`;
+}
 
 export const LEADS_INDEX: LeadsIndex = rawLeadsIndex as LeadsIndex;
 

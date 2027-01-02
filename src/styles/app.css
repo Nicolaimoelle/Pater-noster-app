@@ -342,6 +342,7 @@ select {
   position: relative;
   width: min(64vw, 30dvh, 240px);
   aspect-ratio: 1;
+  border-radius: 50%;
   margin-inline: auto;
   touch-action: none;
   user-select: none;
@@ -2179,6 +2180,439 @@ select {
   }
   .modal-sheet__bar {
     padding-inline: var(--space-4);
+  }
+}
+
+/* ---------- 3D Sacred-Heart -> Globe Scroll-Zoom Stage ---------- */
+
+.home-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.sacred-runway {
+  position: relative;
+  width: 100%;
+  height: 215svh;
+  min-height: 1360px;
+}
+
+.sacred-sticky {
+  position: sticky;
+  top: 61px;
+  width: 100%;
+  height: calc(100svh - 61px);
+  min-height: 540px;
+  overflow: hidden;
+  perspective: 1100px;
+  transform-style: preserve-3d;
+  background: #000000;
+}
+
+.sacred-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(40rem 40rem at 56% 50%, #000000 0%, #000000 62%, transparent 100%),
+    linear-gradient(180deg, #000000 0%, #000000 72%, var(--night-0) 100%);
+}
+
+.sacred-portrait-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform-style: preserve-3d;
+}
+
+.sacred-portrait-art {
+  position: relative;
+  width: min(74vw, 336px, 46svh);
+  aspect-ratio: 1;
+  margin-top: -10px;
+  transform-style: preserve-3d;
+}
+
+@media (min-width: 960px) {
+  .sacred-portrait-art {
+    width: min(46vw, 520px, 74svh);
+    margin-top: 0;
+    margin-left: min(34vw, 420px);
+  }
+}
+
+.sacred-portrait-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: lighten;
+  filter: contrast(1.08) brightness(1.02);
+  -webkit-mask-image: radial-gradient(ellipse 42% 46% at 46% 52%, #000 42%, rgba(0, 0, 0, 0.68) 66%, transparent 84%);
+  mask-image: radial-gradient(ellipse 42% 46% at 46% 52%, #000 42%, rgba(0, 0, 0, 0.68) 66%, transparent 84%);
+}
+
+.sacred-sphere-aura {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: min(78vw, 46svh, 316px);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  will-change: opacity;
+}
+
+@media (min-width: 960px) {
+  .sacred-sphere-aura {
+    width: min(48vw, 60svh, 490px);
+  }
+}
+
+.sacred-heart-glow {
+  position: absolute;
+  inset: -26%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    hsl(44 98% 76% / 0.62) 0%,
+    hsl(38 90% 56% / 0.32) 38%,
+    hsl(28 86% 42% / 0.12) 60%,
+    transparent 76%
+  );
+  animation: sacredPulse 4.6s ease-in-out infinite;
+}
+
+.sacred-heart-ring {
+  position: absolute;
+  inset: -6%;
+  border-radius: 50%;
+  border: 1.5px solid hsl(44 92% 74% / 0.52);
+}
+
+.sacred-heart-ring--outer {
+  transform: rotateX(64deg) rotateY(-18deg) rotateZ(12deg);
+}
+
+.sacred-heart-ring--inner {
+  inset: 2%;
+  border-color: hsl(45 96% 82% / 0.36);
+  transform: rotateX(58deg) rotateY(22deg) rotateZ(-18deg);
+}
+
+@keyframes sacredPulse {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.88;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.sacred-globe-rig {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(86vw, 460px);
+  margin-left: calc(min(86vw, 460px) / -2);
+  margin-top: calc(min(78vw, 46svh, 316px) / -2 - 18px);
+  will-change: transform;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.sacred-globe-rig .globe {
+  width: min(78vw, 46svh, 316px);
+  border-radius: 50%;
+}
+
+@media (min-width: 960px) {
+  .sacred-globe-rig {
+    width: min(50vw, 500px);
+    margin-left: calc(min(50vw, 500px) / -2);
+    margin-top: calc(min(48vw, 60svh, 490px) / -2 - 16px);
+  }
+  .sacred-globe-rig .globe {
+    width: min(48vw, 60svh, 490px);
+  }
+}
+
+.sacred-globe-rig:not(.sacred-globe-rig--active) .globe {
+  pointer-events: none;
+}
+
+.sacred-globe-rig:not(.sacred-globe-rig--active) .globe__controls {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sacred-globe-rig--active {
+  cursor: default;
+}
+
+.sacred-globe-rig--active .globe__controls {
+  opacity: 1;
+  transition: opacity 220ms var(--ease);
+}
+
+.sacred-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  text-align: center;
+  padding: 12px 16px 14px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.sacred-intro--hidden .sacred-intro__top,
+.sacred-intro--hidden .sacred-intro__bottom {
+  pointer-events: none;
+}
+
+.sacred-intro__top,
+.sacred-intro__bottom {
+  pointer-events: auto;
+}
+
+.sacred-intro__top {
+  max-width: 30rem;
+}
+
+.sacred-intro__bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.sacred-kicker {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+}
+
+.sacred-title {
+  font-size: clamp(1.48rem, 4.8vw, 2.85rem);
+}
+
+.sacred-lede {
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  max-width: 25rem;
+}
+
+.sacred-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sacred-actions .btn {
+  flex: 0 1 auto;
+}
+
+.sacred-scroll-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--gold-bright);
+  cursor: pointer;
+}
+
+.sacred-scroll-cue:hover {
+  color: var(--ink);
+}
+
+@media (min-width: 960px) {
+  .sacred-intro {
+    inset: 0 auto 0 max(24px, calc((100% - 1240px) / 2 + 24px));
+    width: min(44vw, 480px);
+    justify-content: center;
+    align-items: flex-start;
+    text-align: left;
+    gap: var(--space-5);
+    padding: var(--space-6) 0;
+  }
+
+  .sacred-intro__bottom {
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .sacred-lede {
+    margin-inline: 0;
+    font-size: var(--step-0);
+    line-height: 1.55;
+  }
+
+  .sacred-actions {
+    justify-content: flex-start;
+  }
+
+  .sacred-scroll-cue {
+    padding-left: 0;
+  }
+}
+
+.sacred-globe-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 14px 14px;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.sacred-globe-hud__top,
+.sacred-globe-hud__legend {
+  pointer-events: none;
+}
+
+.sacred-globe-hud--active .sacred-globe-hud__top,
+.sacred-globe-hud--active .sacred-globe-hud__legend {
+  pointer-events: auto;
+}
+
+.sacred-globe-hud__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: min(100%, 720px);
+}
+
+.sacred-globe-hud__prompt {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gold-bright);
+  text-align: center;
+  line-height: 1.25;
+}
+
+@media (max-width: 460px) {
+  .sacred-globe-hud__prompt {
+    font-size: 11.5px;
+  }
+}
+
+.sacred-globe-hud__legend {
+  background: var(--night-1);
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
+
+.home-below {
+  display: grid;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-7);
+  scroll-margin-top: 68px;
+}
+
+@media (min-width: 960px) {
+  .home-below {
+    grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1.1fr);
+    gap: var(--space-7);
+    padding: var(--space-6) var(--space-5) var(--space-7);
+    align-items: start;
+  }
+}
+
+/* Still layout when prefers-reduced-motion: reduce is active */
+.sacred-reduced {
+  display: grid;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-3);
+}
+
+.sacred-reduced__hero {
+  display: grid;
+  gap: var(--space-4);
+  align-items: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.sacred-reduced__portrait {
+  position: relative;
+  width: min(64vw, 280px);
+  aspect-ratio: 1;
+}
+
+.sacred-reduced__portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-mask-image: radial-gradient(circle at 46% 50%, #000 54%, transparent 95%);
+  mask-image: radial-gradient(circle at 46% 50%, #000 54%, transparent 95%);
+}
+
+.sacred-heart-halo {
+  position: absolute;
+  left: 31%;
+  top: 78%;
+  width: 28%;
+  height: 28%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, hsl(44 96% 74% / 0.5), transparent 72%);
+}
+
+.sacred-reduced__globe {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+@media (min-width: 960px) {
+  .sacred-reduced {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+  }
+  .sacred-reduced__hero {
+    justify-items: start;
+    text-align: left;
   }
 }
 
